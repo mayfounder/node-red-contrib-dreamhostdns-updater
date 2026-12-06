@@ -2,12 +2,15 @@
 A Node-RED node that keeps the A and AAAA records of a sub-domain in DreamHost DNS pointed at your current public IP addresses, using the DreamHost v1 API.
 
 ## Setup
-Create a DreamHost API key with the **`dns:read` and `dns:write` permissions** in the DreamHost panel and enter it in the node together with the domain and sub-domain. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
+Create a DreamHost API key with the **`dns:read` and `dns:write` permissions** in the DreamHost panel. In Node-RED, add a **DreamHost account** config node once and enter the key there; every DreamHost node selects that account. Then set the domain and sub-domain on the updater node. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
 
 ## Usage
-The node handles two kinds of input message.
+Every message sent to the updater node starts an update run (`msg.topic` is ignored): the node resolves your public IPv4 and IPv6 addresses with [public-ip](https://github.com/sindresorhus/public-ip), lists the records of the sub-domain, and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously: the node replies as soon as DreamHost accepts them, with the task IDs in `payload.tasks`. Records protected by DreamHost are never changed and are reported as `dns_record_protected`.
 
-**Update run** (any `msg.topic` except `status`): the node resolves your public IPv4 and IPv6 addresses with [public-ip](https://github.com/sindresorhus/public-ip), lists the records of the sub-domain, and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously: the node replies as soon as DreamHost accepts them, with the task IDs in `payload.tasks`. Records protected by DreamHost are never changed and are reported as `dns_record_protected`.
+The node has two outputs, and each message leaves on exactly one:
+
+  1. **done**: no task is waiting (nothing to change, or an error before any change was accepted).
+  2. **pending**: at least one task is still `scheduled` (`payload.pending` is `true`).
 
 Optional `msg.payload` fields:
 
@@ -16,28 +19,27 @@ Optional `msg.payload` fields:
   - **payload.ipLookupTimeout** — Milliseconds for public IP lookup (default `10000`). Ignored for addresses supplied manually above.
   - **payload.apiTimeout** — Milliseconds for each DreamHost request (default `30000`).
 
-**Status check** (`msg.topic = "status"`): send the previous output of the node back in, with `msg.payload.tasks` as it was output. The node fetches every task that is still `scheduled`, updates its `status` and increments `payload.checks`. Finished tasks are not fetched again. The node stores nothing between messages, so the flow decides when and how often to check (for example with a delay node, up to a limit of `checks`).
-
 Requires **Node.js 24.15 or newer** (see `package.json` `engines`). For local development with [nvm](https://github.com/nvm-sh/nvm), run `nvm use` in this repo; **`.nvmrc`** selects Node **24** (make sure the installed 24.x is 24.15 or newer).
 
-Output in `msg.payload` (both kinds; other `msg` properties pass through):
+Output in `msg.payload` (other `msg` properties pass through):
 
 | Field | Meaning |
 | --- | --- |
 | `error` | `true` if any request failed or any task ended badly. `false` on the first reply means DreamHost accepted the change, not that it is applied yet. |
 | `errorMsg` | Human-readable error, empty string if none. Never contains the API key. |
+| `updateErrorMsg` | The `errorMsg` of this update run, empty string if none. |
 | `errorCode` | DreamHost error `code` of the first error that has one, else `undefined`. |
 | `retryAfter` | Seconds to wait when DreamHost answered 429, else `undefined`. |
 | `pending` | `true` while any task is `scheduled`. |
 | `updatedIPv4` / `updatedIPv6` | A change to that record was submitted in this update run. |
 | `tasks` | One entry per submitted change: `{taskId, type, name, ip, status}`. `[]` if nothing changed. |
-| `checks` | Number of status checks done so far. |
+| `checks` | Status checks done so far (`0` from the updater). |
 | `publicIPv4` / `publicIPv6` | The IPs used, so the message can be re-sent. |
 
 A task ending in anything but `scheduled` or `success` (for example `failure`) sets `error` and names the record and status. If one record is accepted and the other rejected, `tasks` keeps the accepted one.
 
 ### Example Flow
-The package ships an importable flow: in Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater. After importing, set the domain, sub-domain and API key on the updater node.
+The example flow is being updated for the new outputs and the task status node; the diagram and notes below describe the old flow. In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater.
 
 ```
 inject --> updater --+--> switch(error?)   --> debug "error"
@@ -52,7 +54,8 @@ inject --> updater --+--> switch(error?)   --> debug "error"
 
 Defaults: the inject node runs an update every 10 minutes (and once 5 seconds after deploy), the delay waits 2 minutes between status checks, and the flow gives up after 10 checks. Public IPs are resolved inside the node, so no separate IP discovery node is needed. If DreamHost tasks often take longer than the update interval, lower the give-up limit or raise the inject interval, so that a slow task is not resubmitted by the next update run.
 
-A status-check reply's `error` covers only that check; errors from the update run are in its own (first) reply. The example flow sends every reply with `error: true`, from an update run or a status check, to the "error" debug node. Tasks that have already finished are not fetched again. A status message without a `tasks` list (or with an empty one) fails with `no tasks to check`.
+## Upgrading from 1.x
+The node keeps its place in your flows. Select an existing DreamHost account or create one with a new v1 API key (the key that was stored on the node is no longer used). The old single wire now sits on the **done** output; wire **pending** as well (or import the example flow). `msg.topic = "status"` no longer checks tasks; use the DNS task status node.
 
 ## Development
 Install dependencies and run the checks (Node.js 24.15 or newer):

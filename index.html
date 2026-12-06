@@ -1,21 +1,50 @@
 <script type="text/javascript">
-	RED.nodes.registerType('Dreamhost DNS Updater',{
-		category: 'function',
-		color: '#a6bbcf',
+	RED.nodes.registerType('dreamhost-account',{
+		category: 'config',
 		credentials: {
 			apiKey: {type:"password"},
 		},
 		defaults: {
 			name: {value:""},
+		},
+		label: function() {
+			return this.name||"DreamHost account";
+		}
+	});
+</script>
+
+<script type="text/html" data-template-name="dreamhost-account">
+	<div class="form-row">
+		<label for="node-config-input-name"><i class="icon-tag"></i> Name</label>
+		<input type="text" id="node-config-input-name" placeholder="Name">
+	</div>
+	<div class="form-row">
+		<label for="node-config-input-apiKey"><i class="icon-tag"></i> DreamHost API Key (v1)</label>
+		<input type="password" id="node-config-input-apiKey" placeholder="key">
+	</div>
+</script>
+
+<script type="text/html" data-help-name="dreamhost-account">
+	<p>Holds the DreamHost v1 API key shared by the DreamHost nodes.</p>
+	<p>Create the key in the DreamHost Panel &rarr; API with the <code>dns:read</code> and <code>dns:write</code> permissions. Keys made for the old DreamHost API do not work. The key is stored as a Node-RED credential and is never put in a message or log.</p>
+</script>
+
+<script type="text/javascript">
+	RED.nodes.registerType('Dreamhost DNS Updater',{
+		category: 'function',
+		color: '#a6bbcf',
+		defaults: {
+			name: {value:""},
+			account: {value: "", type: "dreamhost-account", required: true},
 			domain: {value: "", required: true},
 			subdomain: {value: ""},
 		},
 		inputs:1,
-		outputs:1,
+		outputs:2,
 		icon: "bridge.png",
 		align: "right",
 		inputLabels: "trigger",
-		outputLabels: ["status"],
+		outputLabels: ["done", "pending"],
 		label: function() {
 			return this.name||"Dreamhost DNS Updater";
 		}
@@ -28,16 +57,16 @@
 		<input type="text" id="node-input-name" placeholder="Name">
 	</div>
 	<div class="form-row">
+		<label for="node-input-account"><i class="icon-tag"></i> DreamHost Account</label>
+		<input type="text" id="node-input-account">
+	</div>
+	<div class="form-row">
 		<label for="node-input-domain"><i class="icon-tag"></i> Dreamhost Domain</label>
 		<input type="text" id="node-input-domain" placeholder="mydomain.com">
 	</div>
 	<div class="form-row">
 		<label for="node-input-subdomain"><i class="icon-tag"></i> Dreamhost Sub-Domain</label>
 		<input type="text" id="node-input-subdomain" placeholder="home (empty or @ = domain itself)">
-	</div>
-	<div class="form-row">
-		<label for="node-input-apiKey"><i class="icon-tag"></i> DreamHost API Key (v1)</label>
-		<input type="password" id="node-input-apiKey" placeholder="key">
 	</div>
 </script>
 
@@ -53,13 +82,19 @@
 		<dd>Milliseconds for the public IP lookup (default 10000).</dd>
 		<dt class="optional">payload.apiTimeout <span class="property-type">number</span></dt>
 		<dd>Milliseconds for each DreamHost request (default 30000).</dd>
-		<dt class="optional">topic <span class="property-type">string</span></dt>
-		<dd>Set to <code>status</code>, with the previous reply as <code>msg.payload</code>, to check its tasks once. Any other topic starts an update run.</dd>
 	</dl>
+	<p>Every message starts an update run; <code>msg.topic</code> is ignored.</p>
 	<h3>Outputs</h3>
+	<ol>
+		<li><b>done</b>: no task is waiting (nothing to change, or an error before any change was accepted).</li>
+		<li><b>pending</b>: at least one change was accepted and its task is still <code>scheduled</code>. Wire it to a DNS task status node.</li>
+	</ol>
+	<p>Each message goes out on exactly one output.</p>
 	<dl class="message-properties">
 		<dt>payload.error <span class="property-type">boolean</span></dt>
 		<dd>True if a request failed or a task ended badly. <code>errorMsg</code>, <code>errorCode</code> and <code>retryAfter</code> (seconds, on HTTP 429) describe it. The API key is never included.</dd>
+		<dt>payload.updateErrorMsg <span class="property-type">string</span></dt>
+		<dd>The error text of this update run, empty if none. It stays the same when later nodes change <code>errorMsg</code>.</dd>
 		<dt>payload.pending <span class="property-type">boolean</span></dt>
 		<dd>True while any task is still <code>scheduled</code>.</dd>
 		<dt>payload.updatedIPv4 / updatedIPv6 <span class="property-type">boolean</span></dt>
@@ -67,12 +102,11 @@
 		<dt>payload.tasks <span class="property-type">array</span></dt>
 		<dd>One <code>{taskId, type, name, ip, status}</code> per submitted change.</dd>
 		<dt>payload.checks <span class="property-type">number</span></dt>
-		<dd>Status checks done so far.</dd>
+		<dd>Status checks done so far (0 from this node).</dd>
 		<dt>payload.publicIPv4 / publicIPv6 <span class="property-type">string</span></dt>
 		<dd>The IP addresses used.</dd>
 	</dl>
 	<h3>Details</h3>
-	<p>An update run lists the records of the sub-domain and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously, so the node replies at once with the task IDs. Send that reply back in with <code>msg.topic = "status"</code> to fetch the tasks that are still <code>scheduled</code>. Finished tasks are not fetched again. A status message without a <code>tasks</code> list (or with an empty one) fails with <code>no tasks to check</code>. The node keeps no state, so the flow decides when to check and when to give up. Records protected by DreamHost are never changed.</p>
-	<p>Needs a new DreamHost API key (DreamHost Panel &rarr; API) with the <code>dns:read</code> and <code>dns:write</code> permissions. Keys made for the old DreamHost API no longer work; after upgrading, enter the new key on this node. Leave Sub-Domain empty, or enter <code>@</code>, to update the domain itself.</p>
-	<p>For a ready-made flow with the status loop, use Import &rarr; Examples &rarr; node-red-contrib-dreamhostdns-updater.</p>
+	<p>An update run lists the records of the sub-domain and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously, so the node replies at once with the task IDs; use a DNS task status node on the pending output to follow them. The node keeps no state. Records protected by DreamHost are never changed.</p>
+	<p>Select a DreamHost account node that holds a v1 API key with the <code>dns:read</code> and <code>dns:write</code> permissions. Leave Sub-Domain empty, or enter <code>@</code>, to update the domain itself.</p>
 </script>

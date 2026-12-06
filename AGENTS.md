@@ -28,16 +28,19 @@ docker run --rm -v "$PWD":/app -v /app/node_modules -w /app node:24 sh -c "npm c
 The anonymous `/app/node_modules` volume stops the container from reading or overwriting the host's `node_modules` (macOS binaries do not work on Linux and vice versa). Because that volume starts empty, every run must begin with `npm ci`.
 
 ## Tests
-- `test/dreamhost-dns-updater_spec.js` loads the node in a real Node-RED runtime (`node-red-node-test-helper`).
+- `test/dreamhost-dns-updater_spec.js` loads the nodes in a real Node-RED runtime (`node-red-node-test-helper`). Flows include the `acc` config node (`credentials = {acc: {apiKey: KEY}}`), and helper nodes `done` and `pending` on the two outputs; `run()` resolves with `{payload, output}`.
 - The DreamHost API is faked with `nock` (`require('nock').default`); network access is disabled, so any unmocked request fails the test.
 - Always pass both `publicIPv4` and `publicIPv6` in `msg.payload`, so the node never tries a public IP lookup. The invalid-IP case is the exception and uses `ipLookupTimeout: 1`.
 - The v1 API is mocked with `nock(...).matchHeader('authorization', 'Bearer TESTKEY123')`. DreamHost errors have a body like `{code, message, correlationId}` with an HTTP error status; `Retry-After` is a response header.
 - `beforeEach` collects nock `no match` events (`nock.emitter.on('no match', ...)`); `afterEach` asserts none occurred and no mock is left pending. Keep both.
 - Any new behaviour needs a new `it` in the spec.
-- The example flow `examples/dreamhost-dns-updater.json` (Node-RED Import → Examples) is checked by a spec; keep it valid JSON with wires matching the README diagram. Examples must be `.json` flows, and eslint ignores `examples/**`.
+- The example flow `examples/dreamhost-dns-updater.json` (Node-RED Import → Examples) is not checked by a spec until the example is rewritten (planned); keep it valid JSON with wires matching the README diagram. Examples must be `.json` flows, and eslint ignores `examples/**`.
 
 ## Architecture
-- `index.js`: the Node-RED node. Update run and status check handlers; keeps no state between messages (task state travels on the message). Always calls `send` once, then `done`.
+- `index.js`: registrar; requires and registers each node in `lib/nodes/`.
+- `lib/nodes/account.js`: the `dreamhost-account` config node (holds the API key as a credential).
+- `lib/nodes/updater.js`: the update run node, two outputs (done, pending); keeps no state between messages (task state travels on the message). Always calls `send` once, on one output, then `done`.
+- `lib/node-common.js`: shared glue (`accountKey`, `clientFor`, `reply`, `isObject`, `NO_ACCOUNT`, `NO_KEY`).
 - `lib/dreamhost-api.js`: DreamHost v1 HTTP client (`createClient`, `DreamHostError`); redacts the key from error messages.
 - `lib/records.js`: record name, canonical IPs, `planChange(records, type, ip, name)`, task status helpers.
 - `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badge.

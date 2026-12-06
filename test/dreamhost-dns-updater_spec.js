@@ -2,6 +2,7 @@ const assert = require('assert');
 const nock = require('nock').default;
 const helper = require('node-red-node-test-helper');
 const dhNode = require('../index.js');
+const {NO_ACCOUNT, NO_KEY} = require('../lib/node-common');
 
 helper.init(require.resolve('node-red'));
 
@@ -14,19 +15,23 @@ const DNS = '/v1/dns/example.com';
 /**
  * Builds the test flow.
  * @param {string} subdomain - configured sub-domain
+ * @param {string} [domain] - configured domain
  * @return {object[]} flow
  */
 const makeFlow = (subdomain, domain = 'example.com') => [
+  {id: 'acc', type: 'dreamhost-account', name: 'test account'},
   {
     id: 'n1',
     type: 'Dreamhost DNS Updater',
+    account: 'acc',
     domain,
     subdomain,
-    wires: [['n2']],
+    wires: [['done'], ['pending']],
   },
-  {id: 'n2', type: 'helper'},
+  {id: 'done', type: 'helper'},
+  {id: 'pending', type: 'helper'},
 ];
-const credentials = {n1: {apiKey: KEY}};
+const credentials = {acc: {apiKey: KEY}};
 
 const rec = (type, value, extra) => Object.assign({
   name: 'home',
@@ -81,27 +86,28 @@ let outputs = 0;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 /**
- * Loads the flow, injects a message and resolves with the output payload.
+ * Loads the flow, injects a message and resolves with the output.
  * @param {*} payload - msg.payload to inject
  * @param {function} [setup] - called with the n1 node before injecting
- * @param {string} [topic] - msg.topic
- * @param {object} [opts] - {subdomain, domain, creds}
- * @return {Promise<object>}
+ * @param {object} [opts] - {subdomain, domain, creds, flow, topic}
+ * @return {Promise<{payload: object, output: string}>}
  */
-async function run(payload, setup, topic, opts = {}) {
+async function run(payload, setup, opts = {}) {
   outputs = 0;
-  await helper.load(dhNode, makeFlow(opts.subdomain === undefined ?
+  await helper.load(dhNode, opts.flow || makeFlow(opts.subdomain === undefined ?
     'home' : opts.subdomain, opts.domain), opts.creds || credentials);
   const n1 = helper.getNode('n1');
-  const n2 = helper.getNode('n2');
   if (setup) setup(n1);
-  const out = new Promise((resolve) =>
-    n2.on('input', (m) => {
-      outputs++;
-      resolve(m.payload);
-    }));
+  const out = new Promise((resolve) => {
+    for (const name of ['done', 'pending']) {
+      helper.getNode(name).on('input', (m) => {
+        outputs++;
+        resolve({payload: m.payload, output: name});
+      });
+    }
+  });
   const msg = {payload};
-  if (topic !== undefined) msg.topic = topic;
+  if (opts.topic !== undefined) msg.topic = opts.topic;
   n1.receive(msg);
   return out;
 }
@@ -149,7 +155,7 @@ describe('Dreamhost DNS Updater', function() {
 
   it('uses @ for an empty sub-domain', async function() {
     list([rec('A', V4, {name: '@'}), rec('AAAA', V6, {name: '@'})], '@');
-    const p = await run(ips, null, undefined, {subdomain: ''});
+    const {payload: p} = await run(ips, null, {subdomain: ''});
     assert.strictEqual(p.error, false);
     assert.deepStrictEqual(p.tasks, []);
   });
@@ -157,10 +163,11 @@ describe('Dreamhost DNS Updater', function() {
   it('creates a missing A record', async function() {
     list([rec('AAAA', V6)]);
     post('A', V4, 't1');
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.deepStrictEqual(p, {
       error: false,
       errorMsg: '',
+      updateErrorMsg: '',
       errorCode: undefined,
       retryAfter: undefined,
       pending: true,
@@ -176,7 +183,7 @@ describe('Dreamhost DNS Updater', function() {
   it('updates a changed AAAA record with the listed value', async function() {
     list([rec('A', V4), rec('AAAA', '2001:DB8:0:0:0:0:0:2')]);
     put('AAAA', '2001:DB8:0:0:0:0:0:2', V6, 't2');
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.strictEqual(p.error, false);
     assert.strictEqual(p.updatedIPv4, false);
     assert.strictEqual(p.updatedIPv6, true);
@@ -185,7 +192,7 @@ describe('Dreamhost DNS Updater', function() {
 
   it('does nothing when records match', async function() {
     list([rec('A', V4), rec('AAAA', '2001:0DB8:0:0:0:0:0:1')]);
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.strictEqual(p.error, false);
     assert.strictEqual(p.pending, false);
     assert.strictEqual(p.updatedIPv4, false);
@@ -197,7 +204,7 @@ describe('Dreamhost DNS Updater', function() {
     list([rec('A', '198.51.100.1'), rec('AAAA', '2001:db8::2')]);
     put('A', '198.51.100.1', V4, 't1');
     put('AAAA', '2001:db8::2', V6, 't2');
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.strictEqual(p.tasks.length, 2);
     assert.strictEqual(p.updatedIPv4, true);
     assert.strictEqual(p.updatedIPv6, true);
@@ -212,7 +219,7 @@ describe('Dreamhost DNS Updater', function() {
           isProtected: true, managedBy: 'DreamHost Panel',
         })]);
         post('AAAA', V6, 't3');
-        const p = await run(ips);
+        const {payload: p} = await run(ips);
         assert.strictEqual(p.error, true);
         assert.strictEqual(p.errorCode, 'dns_record_protected');
         assert.strictEqual(p.errorMsg,
@@ -230,7 +237,7 @@ describe('Dreamhost DNS Updater', function() {
       message: 'exists',
       correlationId: 'c1',
     });
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.strictEqual(p.tasks.length, 1);
     assert.strictEqual(p.pending, true);
     assert.strictEqual(p.error, true);
@@ -243,7 +250,7 @@ describe('Dreamhost DNS Updater', function() {
     api().get(DNS).query(true).reply(401, {
       code: 'invalid_api_key', message: 'bad key', correlationId: 'c9',
     });
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.strictEqual(p.error, true);
     assert.deepStrictEqual(p.tasks, []);
     assert.strictEqual(p.errorCode, 'invalid_api_key');
@@ -257,7 +264,7 @@ describe('Dreamhost DNS Updater', function() {
         {'Retry-After': '30'});
     api().post(DNS).reply(429, {code: 'rate_limited', message: 'slow'},
         {'Retry-After': '30'});
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.strictEqual(p.error, true);
     assert.strictEqual(p.retryAfter, 30);
     assert.strictEqual(p.errorCode, 'rate_limited');
@@ -265,7 +272,7 @@ describe('Dreamhost DNS Updater', function() {
 
   it('ignores an invalid IPv4 in the payload', async function() {
     list([rec('AAAA', V6)]);
-    const p = await run({
+    const {payload: p} = await run({
       publicIPv4: 'not-an-ip', publicIPv6: V6, ipLookupTimeout: 1,
     });
     assert.strictEqual(p.error, false);
@@ -274,81 +281,29 @@ describe('Dreamhost DNS Updater', function() {
     assert.strictEqual(p.publicIPv6, V6);
   });
 
-  it('checks a scheduled task', async function() {
-    api().get('/v1/tasks/t1').reply(200, {taskId: 't1', status: 'success'});
-    const p = await run({
-      error: false, pending: true, updatedIPv4: true, updatedIPv6: false,
-      tasks: [task('t1', 'A', V4)], checks: 0, publicIPv4: V4,
-      publicIPv6: V6,
-    }, null, 'status');
-    assert.strictEqual(p.pending, false);
-    assert.strictEqual(p.error, false);
-    assert.strictEqual(p.checks, 1);
-    assert.strictEqual(p.tasks[0].status, 'success');
-    assert.strictEqual(p.updatedIPv4, true);
-    assert.strictEqual(p.publicIPv4, V4);
-    await settle();
-    assert.strictEqual(outputs, 1, 'exactly one output');
-  });
-
-  it('does not re-fetch finished tasks', async function() {
-    const p = await run({
-      tasks: [task('t1', 'A', V4, 'success')], checks: 2,
-    }, null, 'status');
-    assert.strictEqual(p.pending, false);
-    assert.strictEqual(p.error, false);
-    assert.strictEqual(p.checks, 3);
-  });
-
-  it('reports a failed task', async function() {
-    api().get('/v1/tasks/t1').reply(200, {taskId: 't1', status: 'failure'});
-    const p = await run({tasks: [task('t1', 'A', V4)]}, null, 'status');
+  it('errors on a blank API key without a request', async function() {
+    const {payload: p, output} = await run(ips, null,
+        {creds: {acc: {apiKey: '  '}}});
+    assert.strictEqual(output, 'done');
     assert.strictEqual(p.error, true);
-    assert.strictEqual(p.pending, false);
-    assert.ok(p.errorMsg.includes(
-        'A record home task t1 ended with status failure'));
+    assert.strictEqual(p.errorMsg, NO_KEY);
   });
 
-  it('keeps the task scheduled when the check is rate limited',
+  it('errors when no account is selected, without a request',
       async function() {
-        api().get('/v1/tasks/t1').reply(429,
-            {code: 'rate_limited', message: 'slow'}, {'Retry-After': '30'});
-        const p = await run({tasks: [task('t1', 'A', V4)]}, null, 'status');
-        assert.strictEqual(p.tasks[0].status, 'scheduled');
-        assert.strictEqual(p.pending, true);
+        const flow = makeFlow('home');
+        delete flow[1].account;
+        const {payload: p, output} = await run(ips, null,
+            {flow, creds: {n1: {apiKey: KEY}, acc: {apiKey: KEY}}});
+        assert.strictEqual(output, 'done');
         assert.strictEqual(p.error, true);
-        assert.strictEqual(p.retryAfter, 30);
-        assert.strictEqual(p.checks, 1);
-        assert.ok(p.errorMsg.startsWith('check task t1: 429 '));
+        assert.strictEqual(p.errorMsg, NO_ACCOUNT);
+        await settle();
+        assert.strictEqual(outputs, 1, 'exactly one output');
       });
 
-  for (const bad of ['x', {tasks: []}, {}]) {
-    it('rejects a status check with ' + JSON.stringify(bad), async function() {
-      const p = await run(bad, null, 'status');
-      assert.strictEqual(p.error, true);
-      assert.strictEqual(p.errorMsg, 'no tasks to check');
-      assert.strictEqual(p.pending, false);
-    });
-  }
-
-  it('errors on a scheduled task without taskId', async function() {
-    const p = await run({
-      tasks: [{type: 'A', name: 'home', ip: V4, status: 'scheduled'}],
-    }, null, 'status');
-    assert.strictEqual(p.error, true);
-    assert.ok(p.errorMsg.includes('taskId'));
-  });
-
-  it('errors on a blank API key without a request', async function() {
-    const p = await run(ips, null, undefined, {creds: {n1: {}}});
-    assert.strictEqual(p.error, true);
-    assert.strictEqual(p.errorMsg,
-        'API key is not set: enter a DreamHost v1 API key with ' +
-        'dns:read and dns:write permissions');
-  });
-
   it('errors on a blank domain without a request', async function() {
-    const p = await run(ips, null, undefined, {domain: '  '});
+    const {payload: p} = await run(ips, null, {domain: '  '});
     assert.strictEqual(p.error, true);
     assert.strictEqual(p.errorMsg,
         'domain is not set: enter the DreamHost domain on this node');
@@ -359,7 +314,7 @@ describe('Dreamhost DNS Updater', function() {
     list([rec('AAAA', '2001:db8::2')]);
     api().post(DNS).reply(202, {status: 'scheduled'});
     put('AAAA', '2001:db8::2', V6, 't2');
-    const p = await run(ips);
+    const {payload: p} = await run(ips);
     assert.strictEqual(p.error, true);
     assert.strictEqual(p.errorMsg,
         'create A record: DreamHost returned no task ID');
@@ -368,11 +323,51 @@ describe('Dreamhost DNS Updater', function() {
     assert.deepStrictEqual(p.tasks, [task('t2', 'AAAA', V6)]);
   });
 
+  it('sends a run with nothing to change to done', async function() {
+    list([rec('A', V4), rec('AAAA', V6)]);
+    const {payload: p, output} = await run(ips);
+    assert.strictEqual(output, 'done');
+    assert.strictEqual(p.pending, false);
+    assert.strictEqual(p.updateErrorMsg, '');
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
+  });
+
+  it('sends a run with a scheduled task to pending', async function() {
+    list([rec('AAAA', V6)]);
+    post('A', V4, 't1');
+    const {payload: p, output} = await run(ips);
+    assert.strictEqual(output, 'pending');
+    assert.strictEqual(p.pending, true);
+    assert.strictEqual(p.checks, 0);
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
+  });
+
+  it('sends a mixed run to pending with the error', async function() {
+    list([rec('AAAA', '2001:db8::2')]);
+    api().post(DNS).reply(403, {code: 'forbidden', message: 'no'});
+    put('AAAA', '2001:db8::2', V6, 't2');
+    const {payload: p, output} = await run(ips);
+    assert.strictEqual(output, 'pending');
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.updateErrorMsg, p.errorMsg);
+    assert.ok(p.updateErrorMsg.startsWith('create A record: 403 forbidden'));
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
+  });
+
+  it('ignores topic status and runs an update', async function() {
+    list([rec('A', V4), rec('AAAA', V6)]);
+    const {output} = await run(ips, null, {topic: 'status'});
+    assert.strictEqual(output, 'done');
+  });
+
   it('trims the API key it sends and redacts', async function() {
     const logged = [];
     api().get(DNS).query(true).replyWithError('boom ' + KEY);
-    const p = await run(ips, capture(logged), undefined,
-        {creds: {n1: {apiKey: '  ' + KEY + ' '}}});
+    const {payload: p} = await run(ips, capture(logged),
+        {creds: {acc: {apiKey: '  ' + KEY + ' '}}});
     assert.ok(p.errorMsg.startsWith('list records: '));
     assert.ok(!JSON.stringify(p).includes(KEY));
   });
@@ -380,7 +375,7 @@ describe('Dreamhost DNS Updater', function() {
   it('redacts the API key from a network error on list', async function() {
     const logged = [];
     api().get(DNS).query(true).replyWithError('boom ' + KEY);
-    const p = await run(ips, capture(logged));
+    const {payload: p} = await run(ips, capture(logged));
     assert.strictEqual(p.error, true);
     assert.ok(p.errorMsg.startsWith('list records: '));
     assert.ok(!JSON.stringify(p).includes(KEY));
@@ -392,7 +387,7 @@ describe('Dreamhost DNS Updater', function() {
     const logged = [];
     list([]);
     api().post(DNS).times(2).replyWithError('boom ' + KEY);
-    const p = await run(ips, capture(logged));
+    const {payload: p} = await run(ips, capture(logged));
     assert.strictEqual(p.error, true);
     assert.ok(p.errorMsg.includes('create A record: '));
     assert.ok(!JSON.stringify(p).includes(KEY));
@@ -404,30 +399,5 @@ describe('Dreamhost DNS Updater', function() {
     const m = await import('public-ip');
     assert.strictEqual(typeof m.publicIpv4, 'function');
     assert.strictEqual(typeof m.publicIpv6, 'function');
-  });
-
-  it('ships an importable example flow wiring the status loop', function() {
-    const flow = JSON.parse(require('fs').readFileSync(
-        require('path').join(__dirname, '..', 'examples',
-            'dreamhost-dns-updater.json'), 'utf8'));
-    const byId = new Map(flow.map((n) => [n.id, n]));
-    assert.strictEqual(byId.size, flow.length);
-    const updaters = flow.filter((n) => n.type === 'Dreamhost DNS Updater');
-    assert.strictEqual(updaters.length, 1);
-    const updater = updaters[0];
-    const inject = flow.find((n) => n.type === 'inject');
-    assert.strictEqual(inject.repeat, '600');
-    const delay = flow.find((n) => n.type === 'delay');
-    assert.strictEqual(delay.timeout, '120');
-    assert.strictEqual(delay.timeoutUnits, 'seconds');
-    const change = flow.find((n) => n.type === 'change');
-    assert.ok(change.rules.some((r) => r.p === 'topic' && r.to === 'status'));
-    assert.ok(change.wires.flat().includes(updater.id));
-    assert.ok(inject.wires.flat().includes(updater.id));
-    const targets = updater.wires.flat().map((id) => byId.get(id));
-    assert.ok(targets.some((n) => n.property === 'payload.error'));
-    assert.ok(targets.some((n) => n.property === 'payload.pending'));
-    flow.forEach((n) => (n.wires || []).flat().forEach(
-        (id) => assert.ok(byId.has(id), 'dangling wire ' + id)));
   });
 });
