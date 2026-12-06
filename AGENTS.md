@@ -7,6 +7,8 @@ Rules and gotchas for agents working in this repo. Human-oriented setup and usag
 - `npm run lint`: ESLint (flat config in `eslint.config.js`).
 - `npm test`: mocha, runs `test/**/*_spec.js` (see `.mocharc.json`).
 - CI (`.github/workflows/ci.yml`) runs lint and tests on Node 24, plus OSV-Scanner on the lockfile. Check names `Test (Node 24)` and `OSV-Scanner` are required status checks on `master`; do not rename them without updating branch protection. `Test (Node 22)` must be removed from the branch protection on `master` before the Node 24 change can merge.
+- Every `uses:` in the workflows is pinned to a full commit SHA with a `# vX.Y.Z` comment; Dependabot (`github-actions`) updates both. Keep new actions pinned the same way.
+- `.github/workflows/fresh-deps.yml` (`Fresh dependencies (Node 24)`, weekly and on demand) deletes `package-lock.json`, runs `npm install`, lint and tests, to catch upstream breakage early. It is not a required check; do not add it to branch protection.
 
 ## Commits and releases
 - A daily workflow (`.github/workflows/release.yml`, semantic-release) publishes to npm from `master`. Commit types decide the version: `fix` gives a patch, `feat` a minor, `!` after the type or a `BREAKING CHANGE:` footer a major. `chore`, `docs`, `test`, `ci` and the like release nothing. Use Conventional Commit messages.

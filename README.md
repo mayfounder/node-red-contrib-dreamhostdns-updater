@@ -79,6 +79,8 @@ Every pull request, and every push to `master`, runs these checks (`.github/work
 
 `master` requires both to pass before a pull request can be merged.
 
+All GitHub Actions are pinned to full commit SHAs (Dependabot keeps them current). A weekly workflow, **Fresh dependencies (Node 24)** (`.github/workflows/fresh-deps.yml`), installs without the lockfile and runs lint and tests, to catch upstream breakage early. It is not a required check.
+
 ## Releases
 Releases are automated. A scheduled GitHub Actions workflow (`.github/workflows/release.yml`) runs daily at 06:23 UTC. It re-runs lint and tests on `master`, then uses [semantic-release](https://semantic-release.org) to publish to npm if there are releasable commits. A day with nothing releasable publishes nothing.
 
