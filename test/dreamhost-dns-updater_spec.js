@@ -77,6 +77,9 @@ const put = (type, value, ip, taskId) => api().put(DNS, {
 const task = (taskId, type, ip, status = 'scheduled') =>
   ({taskId, type, name: 'home', ip, status});
 
+let outputs = 0;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
 /**
  * Loads the flow, injects a message and resolves with the output payload.
  * @param {*} payload - msg.payload to inject
@@ -86,13 +89,17 @@ const task = (taskId, type, ip, status = 'scheduled') =>
  * @return {Promise<object>}
  */
 async function run(payload, setup, topic, opts = {}) {
+  outputs = 0;
   await helper.load(dhNode, makeFlow(opts.subdomain === undefined ?
     'home' : opts.subdomain, opts.domain), opts.creds || credentials);
   const n1 = helper.getNode('n1');
   const n2 = helper.getNode('n2');
   if (setup) setup(n1);
   const out = new Promise((resolve) =>
-    n2.on('input', (m) => resolve(m.payload)));
+    n2.on('input', (m) => {
+      outputs++;
+      resolve(m.payload);
+    }));
   const msg = {payload};
   if (topic !== undefined) msg.topic = topic;
   n1.receive(msg);
@@ -195,6 +202,8 @@ describe('Dreamhost DNS Updater', function() {
     assert.strictEqual(p.updatedIPv4, true);
     assert.strictEqual(p.updatedIPv6, true);
     assert.strictEqual(p.pending, true);
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
   });
 
   it('reports a protected record and still handles the other',
@@ -278,6 +287,8 @@ describe('Dreamhost DNS Updater', function() {
     assert.strictEqual(p.tasks[0].status, 'success');
     assert.strictEqual(p.updatedIPv4, true);
     assert.strictEqual(p.publicIPv4, V4);
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
   });
 
   it('does not re-fetch finished tasks', async function() {
