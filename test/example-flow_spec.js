@@ -52,6 +52,7 @@ describe('example flow', function() {
     assert.strictEqual(status.maxChecks, 10);
     assert.strictEqual(updater.domain, '');
     assert.strictEqual(updater.subdomain, '');
+    assert.strictEqual(updater.ipVersion, 'both');
     assert.deepStrictEqual(inject.wires, [[updater.id]]);
     assert.strictEqual(sw.property, 'payload.error');
     assert.deepStrictEqual(sw.rules, [{t: 'true'}]);

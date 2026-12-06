@@ -4,8 +4,13 @@ A Node-RED node that keeps the A and AAAA records of a sub-domain in DreamHost D
 ## Setup
 Create a DreamHost API key with the **`dns:read` and `dns:write` permissions** in the DreamHost panel. In Node-RED, add a **DreamHost account** config node once and enter the key there; every DreamHost node selects that account. Then set the domain and sub-domain on the updater node. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
 
+The **Update records** setting picks the records the node manages: `A and AAAA` (default), `A only (IPv4)` or `AAAA only (IPv6)`. The family you leave out is not looked up, not changed, and its `payload.publicIPv4`/`publicIPv6` is ignored; `publicIPv6` (or `publicIPv4`) is then `undefined` in the reply. A missing or unknown value means `A and AAAA`.
+
+### Why HTTPS
+The public IP is looked up over HTTPS only (icanhazip.com and ipify.org, first answer wins), never DNS. Some networks redirect outgoing DNS (port 53) to their own resolver, so a DNS-based lookup returns the resolver's address and the node would publish the wrong IP.
+
 ## Usage
-Every message sent to the updater node starts an update run (`msg.topic` is ignored): the node resolves your public IPv4 and IPv6 addresses with [public-ip](https://github.com/sindresorhus/public-ip), lists the records of the sub-domain, and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously: the node replies as soon as DreamHost accepts them, with the task IDs in `payload.tasks`. Records protected by DreamHost are never changed and are reported as `dns_record_protected`.
+Every message sent to the updater node starts an update run (`msg.topic` is ignored): the node resolves your public IPv4 and IPv6 addresses (over HTTPS, with [public-ip](https://github.com/sindresorhus/public-ip)), lists the records of the sub-domain, and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously: the node replies as soon as DreamHost accepts them, with the task IDs in `payload.tasks`. Records protected by DreamHost are never changed and are reported as `dns_record_protected`.
 
 The node has two outputs, and each message leaves on exactly one:
 

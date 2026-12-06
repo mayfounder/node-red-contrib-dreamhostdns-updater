@@ -16,9 +16,10 @@ const DNS = '/v1/dns/example.com';
  * Builds the test flow.
  * @param {string} subdomain - configured sub-domain
  * @param {string} [domain] - configured domain
+ * @param {string} [ipVersion] - configured ipVersion (omitted if unset)
  * @return {object[]} flow
  */
-const makeFlow = (subdomain, domain = 'example.com') => [
+const makeFlow = (subdomain, domain = 'example.com', ipVersion) => [
   {id: 'acc', type: 'dreamhost-account', name: 'test account'},
   {
     id: 'n1',
@@ -26,6 +27,7 @@ const makeFlow = (subdomain, domain = 'example.com') => [
     account: 'acc',
     domain,
     subdomain,
+    ...(ipVersion === undefined ? {} : {ipVersion}),
     wires: [['done'], ['pending']],
   },
   {id: 'done', type: 'helper'},
@@ -79,6 +81,20 @@ const put = (type, value, ip, taskId) => api().put(DNS, {
   newRecord: {name: 'home', type, fields: {ip}},
 }).reply(202, {taskId, status: 'scheduled'});
 
+/**
+ * Mocks the HTTPS public IP services of one family. Public-ip asks two
+ * services in parallel and the loser may never be consumed, so both are
+ * optional.
+ * @param {string} host2 - second service URL (api.ipify.org or api6)
+ * @param {number} status - HTTP status to answer
+ * @param {string} body - body to answer
+ */
+const ipServices = (host2, status, body) => {
+  for (const host of ['https://icanhazip.com', host2]) {
+    nock(host).get('/').optionally().reply(status, body);
+  }
+};
+
 const task = (taskId, type, ip, status = 'scheduled') =>
   ({taskId, type, name: 'home', ip, status});
 
@@ -94,8 +110,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
  */
 async function run(payload, setup, opts = {}) {
   outputs = 0;
-  await helper.load(dhNode, opts.flow || makeFlow(opts.subdomain === undefined ?
-    'home' : opts.subdomain, opts.domain), opts.creds || credentials);
+  const sub = opts.subdomain === undefined ? 'home' : opts.subdomain;
+  await helper.load(dhNode,
+      opts.flow || makeFlow(sub, opts.domain, opts.ipVersion),
+      opts.creds || credentials);
   const n1 = helper.getNode('n1');
   if (setup) setup(n1);
   const out = new Promise((resolve) => {
@@ -258,6 +276,65 @@ describe('Dreamhost DNS Updater', function() {
         'list records: 401 invalid_api_key: bad key (correlation c9)');
   });
 
+  it('looks up the IPv4 over HTTPS, not DNS', async function() {
+    ipServices('https://api.ipify.org', 200, V4);
+    list([rec('A', '198.51.100.9')]);
+    put('A', '198.51.100.9', V4, 't9');
+    const {payload: p} = await run({}, null, {ipVersion: 'v4'});
+    assert.strictEqual(p.error, false);
+    assert.strictEqual(p.publicIPv4, V4);
+    assert.strictEqual(p.updatedIPv4, true);
+    assert.strictEqual(p.publicIPv6, undefined);
+  });
+
+  it('touches only A records with ipVersion v4', async function() {
+    list([rec('A', V4), rec('AAAA', '2001:db8::2')]);
+    const {payload: p, output} = await run(ips, null, {ipVersion: 'v4'});
+    assert.strictEqual(output, 'done');
+    assert.strictEqual(p.error, false);
+    assert.deepStrictEqual(p.tasks, []);
+    assert.strictEqual(p.updatedIPv6, false);
+    assert.strictEqual(p.publicIPv6, undefined);
+  });
+
+  it('touches only AAAA records with ipVersion v6', async function() {
+    list([rec('A', '198.51.100.9'), rec('AAAA', V6)]);
+    const {payload: p, output} = await run(ips, null, {ipVersion: 'v6'});
+    assert.strictEqual(output, 'done');
+    assert.strictEqual(p.error, false);
+    assert.deepStrictEqual(p.tasks, []);
+    assert.strictEqual(p.updatedIPv4, false);
+    assert.strictEqual(p.publicIPv4, undefined);
+  });
+
+  it('treats a missing ipVersion as both', async function() {
+    // same as 'creates a missing A record': makeFlow sets no ipVersion
+    list([rec('AAAA', V6)]);
+    post('A', V4, 't1');
+    const {payload: p} = await run(ips);
+    assert.strictEqual(p.publicIPv4, V4);
+    assert.strictEqual(p.publicIPv6, V6);
+    assert.strictEqual(p.updatedIPv4, true);
+  });
+
+  it('treats an unknown ipVersion as both', async function() {
+    list([rec('AAAA', V6)]);
+    post('A', V4, 't1');
+    const {payload: p} = await run(ips, null, {ipVersion: 'bogus'});
+    assert.strictEqual(p.publicIPv6, V6);
+    assert.strictEqual(p.updatedIPv4, true);
+  });
+
+  it('names only IPv4 when the v4 lookup fails', async function() {
+    ipServices('https://api.ipify.org', 500, 'oops');
+    const {payload: p, output} = await run({ipLookupTimeout: 1}, null,
+        {ipVersion: 'v4'});
+    assert.strictEqual(output, 'done');
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.errorMsg, 'public IP lookup: could not determine ' +
+      'a public IPv4 address; set payload.publicIPv4');
+  });
+
   it('reports retryAfter on 429', async function() {
     list([]);
     api().post(DNS).reply(429, {code: 'rate_limited', message: 'slow'},
@@ -271,6 +348,7 @@ describe('Dreamhost DNS Updater', function() {
   });
 
   it('ignores an invalid IPv4 in the payload', async function() {
+    ipServices('https://api.ipify.org', 500, 'oops');
     list([rec('AAAA', V6)]);
     const {payload: p} = await run({
       publicIPv4: 'not-an-ip', publicIPv6: V6, ipLookupTimeout: 1,

@@ -8,7 +8,7 @@
   },
   {
     "id": "a1b2c3d4e5f60002", "type": "Dreamhost DNS Updater", "name": "",
-    "account": "a1b2c3d4e5f60008", "domain": "", "subdomain": "",
+    "account": "a1b2c3d4e5f60008", "domain": "", "subdomain": "", "ipVersion": "both",
     "x": 360, "y": 120,
     "wires": [
       ["a1b2c3d4e5f60006", "a1b2c3d4e5f60005"],

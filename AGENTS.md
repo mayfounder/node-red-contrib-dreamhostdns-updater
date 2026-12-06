@@ -31,6 +31,8 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - `test/dreamhost-dns-updater_spec.js` loads the nodes in a real Node-RED runtime (`node-red-node-test-helper`). Flows include the `acc` config node (`credentials = {acc: {apiKey: KEY}}`), and helper nodes `done` and `pending` on the two outputs; `run()` resolves with `{payload, output}`.
 - The DreamHost API is faked with `nock` (`require('nock').default`); network access is disabled, so any unmocked request fails the test.
 - Always pass both `publicIPv4` and `publicIPv6` in `msg.payload`, so the node never tries a public IP lookup. The invalid-IP case is the exception and uses `ipLookupTimeout: 1`.
+- Public IP lookups use `public-ip` with `onlyHttps: true` (never DNS, which some networks redirect). Tests that let the lookup run set `ipVersion` and mock `icanhazip.com` and `api.ipify.org` / `api6.ipify.org` with `.optionally()`, because the two race and the loser may go unused. Without `onlyHttps`, `public-ip` sends raw UDP DNS that nock cannot intercept.
+- The updater setting `ipVersion` (`both` default, `v4`, `v6`; unknown means `both`) limits lookups and A/AAAA changes to that family.
 - The v1 API is mocked with `nock(...).matchHeader('authorization', 'Bearer TESTKEY123')`. DreamHost errors have a body like `{code, message, correlationId}` with an HTTP error status; `Retry-After` is a response header.
 - `beforeEach` collects nock `no match` events (`nock.emitter.on('no match', ...)`); `afterEach` asserts none occurred and no mock is left pending. Keep both.
 - Any new behaviour needs a new `it` in the spec.
