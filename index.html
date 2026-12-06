@@ -110,3 +110,63 @@
 	<p>An update run lists the records of the sub-domain and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously, so the node replies at once with the task IDs; use a DNS task status node on the pending output to follow them. The node keeps no state. Records protected by DreamHost are never changed.</p>
 	<p>Select a DreamHost account node that holds a v1 API key with the <code>dns:read</code> and <code>dns:write</code> permissions. Leave Sub-Domain empty, or enter <code>@</code>, to update the domain itself.</p>
 </script>
+
+<script type="text/javascript">
+	RED.nodes.registerType('Dreamhost DNS Task Status',{
+		category: 'function',
+		color: '#a6bbcf',
+		defaults: {
+			name: {value:""},
+			account: {value: "", type: "dreamhost-account", required: true},
+			maxChecks: {value: 10, required: true, validate: function(v) { return /^[1-9]\d*$/.test(String(v)); }},
+		},
+		inputs:1,
+		outputs:2,
+		icon: "bridge.png",
+		align: "right",
+		inputLabels: "check",
+		outputLabels: ["done", "pending"],
+		label: function() {
+			return this.name||"DNS task status";
+		}
+	});
+</script>
+
+<script type="text/html" data-template-name="Dreamhost DNS Task Status">
+	<div class="form-row">
+		<label for="node-input-name"><i class="icon-tag"></i> Name</label>
+		<input type="text" id="node-input-name" placeholder="Name">
+	</div>
+	<div class="form-row">
+		<label for="node-input-account"><i class="icon-tag"></i> DreamHost Account</label>
+		<input type="text" id="node-input-account">
+	</div>
+	<div class="form-row">
+		<label for="node-input-maxChecks"><i class="icon-tag"></i> Give up after (checks)</label>
+		<input type="number" id="node-input-maxChecks" min="1" step="1">
+	</div>
+</script>
+
+<script type="text/html" data-help-name="Dreamhost DNS Task Status">
+	<p>Checks the DreamHost tasks of an update run once per message and gives up after a set number of checks.</p>
+	<h3>Inputs</h3>
+	<p>The <b>pending</b> output of the Dreamhost DNS Updater, or this node's own <b>pending</b> output, after a delay. The delay node you place in the flow decides how long to wait between checks.</p>
+	<h3>Outputs</h3>
+	<ol>
+		<li><b>done</b>: no task is waiting any more, the node gave up, or the message could not be checked (no account, no key, no tasks).</li>
+		<li><b>pending</b>: a task is still <code>scheduled</code> and the limit is not reached. Wire it back through a delay to this node's input.</li>
+	</ol>
+	<p>Each message goes out on exactly one output. The payload keeps all incoming fields.</p>
+	<dl class="message-properties">
+		<dt>payload.gaveUp <span class="property-type">boolean</span></dt>
+		<dd>True when a task was still <code>scheduled</code> at the last allowed check. <code>error</code> is then true and <code>errorMsg</code> says which task.</dd>
+		<dt>payload.checks <span class="property-type">number</span></dt>
+		<dd>Status checks done so far, including this one.</dd>
+		<dt>payload.error / errorMsg <span class="property-type">boolean / string</span></dt>
+		<dd>Includes the update run's own error (<code>updateErrorMsg</code>), failed checks and tasks that ended badly. The API key is never included.</dd>
+		<dt>payload.tasks <span class="property-type">array</span></dt>
+		<dd>The tasks with their current <code>status</code>.</dd>
+	</dl>
+	<h3>Details</h3>
+	<p>Only <code>scheduled</code> tasks are fetched. A failed check keeps the task <code>scheduled</code> so the next pass retries it. Give up after must be a whole number of 1 or more (default 10). The node keeps no state between messages.</p>
+</script>

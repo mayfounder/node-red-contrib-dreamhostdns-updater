@@ -31,12 +31,23 @@ Output in `msg.payload` (other `msg` properties pass through):
 | `errorCode` | DreamHost error `code` of the first error that has one, else `undefined`. |
 | `retryAfter` | Seconds to wait when DreamHost answered 429, else `undefined`. |
 | `pending` | `true` while any task is `scheduled`. |
+| `gaveUp` | Set by the DNS task status node: `true` when it stopped checking at its limit (the updater does not set it). |
 | `updatedIPv4` / `updatedIPv6` | A change to that record was submitted in this update run. |
 | `tasks` | One entry per submitted change: `{taskId, type, name, ip, status}`. `[]` if nothing changed. |
 | `checks` | Status checks done so far (`0` from the updater). |
 | `publicIPv4` / `publicIPv6` | The IPs used, so the message can be re-sent. |
 
 A task ending in anything but `scheduled` or `success` (for example `failure`) sets `error` and names the record and status. If one record is accepted and the other rejected, `tasks` keeps the accepted one.
+
+### DNS task status node
+Wire the updater's **pending** output to a **DNS task status** node (select the same DreamHost account) to follow the tasks until DreamHost has applied them. Each message checks every task still `scheduled` once and leaves on exactly one output:
+
+  1. **done**: no task is `scheduled` any more, the node gave up, or the message cannot be checked (no account, no key, or no tasks to check; these never go to pending).
+  2. **pending**: a task is still `scheduled` and the limit is not reached. Wire it through a delay node back to the status node's input; the delay sets the wait between checks. The node keeps no timers or state.
+
+The **Give up after (checks)** setting (whole number, default 10) caps the loop. When the check that reaches the limit still finds a task `scheduled`, the message goes to **done** with `gaveUp: true`, `error: true`, `pending: true` and an `errorMsg` like `gave up after 3 checks: A record home task t1 is still scheduled`. A failed check (for example HTTP 429, see `retryAfter`) keeps the task `scheduled` and is retried on the next pass, or reported with the give-up text at the limit.
+
+The incoming `updateErrorMsg` is carried into `errorMsg`, so if one record was rejected and the other later succeeds, the final **done** message still has `error: true` naming the failure. All other incoming fields are kept; `checks` is incremented. `gaveUp` is `false` unless the node gave up.
 
 ### Example Flow
 The example flow is being updated for the new outputs and the task status node; the diagram and notes below describe the old flow. In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater.

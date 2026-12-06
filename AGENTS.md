@@ -34,12 +34,14 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - The v1 API is mocked with `nock(...).matchHeader('authorization', 'Bearer TESTKEY123')`. DreamHost errors have a body like `{code, message, correlationId}` with an HTTP error status; `Retry-After` is a response header.
 - `beforeEach` collects nock `no match` events (`nock.emitter.on('no match', ...)`); `afterEach` asserts none occurred and no mock is left pending. Keep both.
 - Any new behaviour needs a new `it` in the spec.
+- `test/task-status_spec.js` covers the status node with the same harness (node `n1` of type `Dreamhost DNS Task Status`, `maxChecks: 3`).
 - The example flow `examples/dreamhost-dns-updater.json` (Node-RED Import → Examples) is not checked by a spec until the example is rewritten (planned); keep it valid JSON with wires matching the README diagram. Examples must be `.json` flows, and eslint ignores `examples/**`.
 
 ## Architecture
 - `index.js`: registrar; requires and registers each node in `lib/nodes/`.
 - `lib/nodes/account.js`: the `dreamhost-account` config node (holds the API key as a credential).
 - `lib/nodes/updater.js`: the update run node, two outputs (done, pending); keeps no state between messages (task state travels on the message). Always calls `send` once, on one output, then `done`.
+- `lib/nodes/task-status.js`: the `Dreamhost DNS Task Status` node, two outputs (done, pending); one check per message, gives up at `maxChecks` (`gaveUp: true`); config errors and empty task lists always go to done, never pending. No state between messages.
 - `lib/node-common.js`: shared glue (`accountKey`, `clientFor`, `reply`, `isObject`, `NO_ACCOUNT`, `NO_KEY`).
 - `lib/dreamhost-api.js`: DreamHost v1 HTTP client (`createClient`, `DreamHostError`); redacts the key from error messages.
 - `lib/records.js`: record name, canonical IPs, `planChange(records, type, ip, name)`, task status helpers.
