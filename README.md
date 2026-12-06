@@ -47,3 +47,10 @@ Every pull request, and every push to `master`, runs these checks (`.github/work
   - **OSV-Scanner**: scans `package-lock.json` for known vulnerabilities.
 
 `master` requires all three to pass before a pull request can be merged.
+
+## Releases
+Releases are automated. A scheduled GitHub Actions workflow (`.github/workflows/release.yml`) runs daily at 06:23 UTC. It re-runs lint and tests on `master`, then uses [semantic-release](https://semantic-release.org) to publish to npm if there are releasable commits. A day with nothing releasable publishes nothing.
+
+- The next version comes from the commit messages since the last release tag (Conventional Commits): `fix:` gives a patch, `feat:` a minor, and `!` or a `BREAKING CHANGE:` footer a major. Other types (`chore`, `docs`, `test`, `ci`) do not release.
+- Publishing uses npm trusted publishing (OIDC), so there is no npm token, and each package version carries npm provenance. Each release also gets a git tag (`vX.Y.Z`) and a GitHub release.
+- The `version` field in `package.json` in the repository is not the published version. The release sets it only inside the published package. Check the git tags or npm for the current version.

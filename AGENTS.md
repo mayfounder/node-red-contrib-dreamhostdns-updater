@@ -8,6 +8,14 @@ Rules and gotchas for agents working in this repo. Human-oriented setup and usag
 - `npm test`: mocha, runs `test/**/*_spec.js` (see `.mocharc.json`).
 - CI (`.github/workflows/ci.yml`) runs lint and tests on Node 22 and 24, plus OSV-Scanner on the lockfile. Check names `Test (Node 22)`, `Test (Node 24)` and `OSV-Scanner` are required status checks on `master`; do not rename them without updating branch protection.
 
+## Commits and releases
+- A daily workflow (`.github/workflows/release.yml`, semantic-release) publishes to npm from `master`. Commit types decide the version: `fix` gives a patch, `feat` a minor, `!` after the type or a `BREAKING CHANGE:` footer a major. `chore`, `docs`, `test`, `ci` and the like release nothing. Use Conventional Commit messages.
+- Dependabot messages follow this too: `fix(deps)` for runtime dependencies (patch release), `chore(deps-dev)` for dev dependencies and `ci(deps)` for GitHub Actions (no release).
+- Never hand-bump the `version` in `package.json`. Git tags (`vX.Y.Z`) are the source of truth; the release does not commit back to `master` (it is protected).
+- The workflow file name `release.yml` is registered on npmjs.com as the npm Trusted Publisher (OIDC, no environment, no npm token). Do not rename it, and do not add an `NPM_TOKEN`.
+- Dry run (computes the next version, publishes nothing): `gh workflow run release.yml -f dry_run=true`. Runs from `master` only.
+- semantic-release is pinned in `release.yml` and run via `npx`, not a devDependency. Version 26 requires Node 26.13+, so stay on 25.x while the job uses Node 24.
+
 ## npm via Docker (no local Node)
 The dev machine has no Node or npm. Run every npm command in Docker from the repo root:
 
