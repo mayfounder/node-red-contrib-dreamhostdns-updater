@@ -9,15 +9,19 @@ const API = 'https://api.dreamhost.com';
 const KEY = 'TESTKEY123';
 const V4 = '203.0.113.7';
 const V6 = '2001:db8::1';
-const V6_UP = '2001:DB8::1';
-const FQDN = 'home.example.com';
+const DNS = '/v1/dns/example.com';
 
-const flow = [
+/**
+ * Builds the test flow.
+ * @param {string} subdomain - configured sub-domain
+ * @return {object[]} flow
+ */
+const makeFlow = (subdomain) => [
   {
     id: 'n1',
     type: 'Dreamhost DNS Updater',
     domain: 'example.com',
-    subdomain: 'home',
+    subdomain,
     wires: [['n2']],
   },
   {id: 'n2', type: 'helper'},
@@ -25,245 +29,334 @@ const flow = [
 const credentials = {n1: {apiKey: KEY}};
 
 const rec = (type, value, extra) => Object.assign({
-  record: FQDN,
-  zone: 'example.com',
+  name: 'home',
   type,
   value,
-  editable: '1',
-  comment: '',
-  account_id: '1',
+  isProtected: false,
 }, extra);
 
-const errorBody = {
-  result: 'error',
-  data: 'invalid_api_key',
-  reason: 'The API key you provided does not exist.',
-};
-
 /**
- * Registers a nock interceptor for one DreamHost API command.
- * @param {string} cmd - API command
- * @param {object} fields - exact query fields that must match
- * @param {object} body - JSON response body
+ * Creates a nock scope that requires the test API key.
+ * @return {object} nock scope
  */
-function mock(cmd, fields, body) {
-  nock(API).get('/').query((q) => q.cmd === cmd && q.key === KEY &&
-    Object.entries(fields || {}).every(([k, v]) => q[k] === v))
-      .reply(200, body);
-}
-const list = (records) =>
-  mock('dns-list_records', {}, {result: 'success', data: records});
-const ok = {result: 'success', data: 'record_added'};
+const api = () => nock(API).matchHeader('authorization', 'Bearer ' + KEY);
 
 /**
- * Loads the flow, injects a payload and resolves with the output payload.
- * @param {object} payload - msg.payload to inject
+ * Mocks the record listing.
+ * @param {object[]} records - records to return
+ * @param {string} [name] - expected name query
+ * @return {object} interceptor
+ */
+const list = (records, name = 'home') => api().get(DNS)
+    .query({name, type: 'A,AAAA'}).reply(200, {data: records});
+
+/**
+ * Mocks a record creation, asserting the body.
+ * @param {string} type - A or AAAA
+ * @param {string} ip - IP address
+ * @param {string} taskId - task id to return
+ * @return {object} interceptor
+ */
+const post = (type, ip, taskId) => api().post(DNS, {
+  records: [{name: 'home', type, fields: {ip}}],
+}).reply(202, {taskId, status: 'scheduled'});
+
+/**
+ * Mocks a record update, asserting the body.
+ * @param {string} type - A or AAAA
+ * @param {string} value - listed value
+ * @param {string} ip - new IP
+ * @param {string} taskId - task id to return
+ * @return {object} interceptor
+ */
+const put = (type, value, ip, taskId) => api().put(DNS, {
+  currentRecord: {name: 'home', type, value},
+  newRecord: {name: 'home', type, fields: {ip}},
+}).reply(202, {taskId, status: 'scheduled'});
+
+const task = (taskId, type, ip, status = 'scheduled') =>
+  ({taskId, type, name: 'home', ip, status});
+
+/**
+ * Loads the flow, injects a message and resolves with the output payload.
+ * @param {*} payload - msg.payload to inject
  * @param {function} [setup] - called with the n1 node before injecting
+ * @param {string} [topic] - msg.topic
+ * @param {object} [opts] - {subdomain, creds}
  * @return {Promise<object>}
  */
-async function run(payload, setup) {
-  await helper.load(dhNode, flow, credentials);
+async function run(payload, setup, topic, opts = {}) {
+  await helper.load(dhNode, makeFlow(opts.subdomain === undefined ?
+    'home' : opts.subdomain), opts.creds || credentials);
   const n1 = helper.getNode('n1');
   const n2 = helper.getNode('n2');
   if (setup) setup(n1);
   const out = new Promise((resolve) =>
     n2.on('input', (m) => resolve(m.payload)));
-  n1.receive({payload});
+  const msg = {payload};
+  if (topic !== undefined) msg.topic = topic;
+  n1.receive(msg);
   return out;
 }
 const ips = {publicIPv4: V4, publicIPv6: V6};
 
+/**
+ * Captures every log call of a node.
+ * @param {string[]} logged - sink
+ * @return {function} setup function for run()
+ */
+const capture = (logged) => (n1) => {
+  for (const m of ['log', 'debug', 'trace', 'warn', 'error']) {
+    n1[m] = (...args) => logged.push(args.map(String).join(' '));
+  }
+};
+
 describe('Dreamhost DNS Updater', function() {
+  let unmatched;
+  const onNoMatch = (req) => unmatched.push(req.method + ' ' + req.path);
+
   before(function() {
     nock.disableNetConnect();
   });
+  beforeEach(function() {
+    unmatched = [];
+    nock.emitter.on('no match', onNoMatch);
+  });
   afterEach(async function() {
     await helper.unload();
+    const pending = nock.pendingMocks();
+    nock.emitter.removeListener('no match', onNoMatch);
     nock.cleanAll();
     await helper.stopServer();
+    assert.deepStrictEqual(unmatched, []);
+    assert.deepStrictEqual(pending, []);
   });
   after(function() {
     nock.enableNetConnect();
   });
 
   it('loads with its config', async function() {
-    await helper.load(dhNode, flow, credentials);
-    assert.strictEqual(helper.getNode('n1').record, FQDN);
+    await helper.load(dhNode, makeFlow('home'), credentials);
+    assert.strictEqual(helper.getNode('n1').recordName, 'home');
   });
 
-  it('adds a missing A record', async function() {
-    list([rec('AAAA', V6_UP)]);
-    mock('dns-add_record', {
-      record: FQDN, type: 'A', value: V4, comment: FQDN + ' IPv4',
-    }, ok);
+  it('uses @ for an empty sub-domain', async function() {
+    list([rec('A', V4, {name: '@'}), rec('AAAA', V6, {name: '@'})], '@');
+    const p = await run(ips, null, undefined, {subdomain: ''});
+    assert.strictEqual(p.error, false);
+    assert.deepStrictEqual(p.tasks, []);
+  });
+
+  it('creates a missing A record', async function() {
+    list([rec('AAAA', V6)]);
+    post('A', V4, 't1');
     const p = await run(ips);
     assert.deepStrictEqual(p, {
-      error: false, errorMsg: '', updatedIPv4: true, updatedIPv6: false,
+      error: false,
+      errorMsg: '',
+      errorCode: undefined,
+      retryAfter: undefined,
+      pending: true,
+      updatedIPv4: true,
+      updatedIPv6: false,
+      tasks: [task('t1', 'A', V4)],
+      checks: 0,
+      publicIPv4: V4,
+      publicIPv6: V6,
     });
-    assert.ok(nock.isDone());
   });
 
-  it('replaces a changed A record', async function() {
-    list([rec('A', '198.51.100.1'), rec('AAAA', V6_UP)]);
-    mock('dns-remove_record', {
-      record: FQDN, type: 'A', value: '198.51.100.1',
-    }, {result: 'success', data: 'record_removed'});
-    mock('dns-add_record', {record: FQDN, type: 'A', value: V4}, ok);
+  it('updates a changed AAAA record with the listed value', async function() {
+    list([rec('A', V4), rec('AAAA', '2001:DB8:0:0:0:0:0:2')]);
+    put('AAAA', '2001:DB8:0:0:0:0:0:2', V6, 't2');
     const p = await run(ips);
-    assert.strictEqual(p.updatedIPv4, true);
-    assert.strictEqual(p.updatedIPv6, false);
-    assert.ok(nock.isDone());
+    assert.strictEqual(p.error, false);
+    assert.strictEqual(p.updatedIPv4, false);
+    assert.strictEqual(p.updatedIPv6, true);
+    assert.deepStrictEqual(p.tasks, [task('t2', 'AAAA', V6)]);
   });
 
   it('does nothing when records match', async function() {
-    list([rec('A', V4), rec('AAAA', V6_UP)]);
+    list([rec('A', V4), rec('AAAA', '2001:0DB8:0:0:0:0:0:1')]);
     const p = await run(ips);
-    assert.deepStrictEqual(p, {
-      error: false, errorMsg: '', updatedIPv4: false, updatedIPv6: false,
-    });
-    assert.ok(nock.isDone());
-  });
-
-  it('adds a missing AAAA record upper-cased', async function() {
-    list([rec('A', V4)]);
-    mock('dns-add_record', {
-      record: FQDN, type: 'AAAA', value: V6_UP, comment: FQDN + ' IPv6',
-    }, ok);
-    const p = await run(ips);
-    assert.strictEqual(p.updatedIPv6, true);
-    assert.ok(nock.isDone());
+    assert.strictEqual(p.error, false);
+    assert.strictEqual(p.pending, false);
+    assert.strictEqual(p.updatedIPv4, false);
+    assert.strictEqual(p.updatedIPv6, false);
+    assert.deepStrictEqual(p.tasks, []);
   });
 
   it('updates both A and AAAA', async function() {
-    list([rec('A', '198.51.100.1'), rec('AAAA', '2001:DB8::2')]);
-    mock('dns-remove_record', {
-      record: FQDN, type: 'A', value: '198.51.100.1',
-    }, {result: 'success', data: 'record_removed'});
-    mock('dns-remove_record', {
-      record: FQDN, type: 'AAAA', value: '2001:DB8::2',
-    }, {result: 'success', data: 'record_removed'});
-    mock('dns-add_record', {record: FQDN, type: 'A', value: V4}, ok);
-    mock('dns-add_record', {record: FQDN, type: 'AAAA', value: V6_UP}, ok);
+    list([rec('A', '198.51.100.1'), rec('AAAA', '2001:db8::2')]);
+    put('A', '198.51.100.1', V4, 't1');
+    put('AAAA', '2001:db8::2', V6, 't2');
     const p = await run(ips);
+    assert.strictEqual(p.tasks.length, 2);
     assert.strictEqual(p.updatedIPv4, true);
     assert.strictEqual(p.updatedIPv6, true);
-    assert.ok(nock.isDone());
+    assert.strictEqual(p.pending, true);
   });
 
-  it('ignores records it does not own', async function() {
-    list([
-      rec('A', '198.51.100.1', {zone: 'other.com'}),
-      rec('AAAA', '2001:DB8::2', {zone: 'other.com'}),
-      rec('A', '198.51.100.2', {editable: '0'}),
-      rec('AAAA', '2001:DB8::3', {editable: '0'}),
-    ]);
-    mock('dns-add_record', {record: FQDN, type: 'A', value: V4}, ok);
-    mock('dns-add_record', {record: FQDN, type: 'AAAA', value: V6_UP}, ok);
+  it('reports a protected record and still handles the other',
+      async function() {
+        list([rec('A', '198.51.100.1', {
+          isProtected: true, managedBy: 'DreamHost Panel',
+        })]);
+        post('AAAA', V6, 't3');
+        const p = await run(ips);
+        assert.strictEqual(p.error, true);
+        assert.strictEqual(p.errorCode, 'dns_record_protected');
+        assert.strictEqual(p.errorMsg,
+            'create A record: dns_record_protected: record is managed by ' +
+            'DreamHost Panel');
+        assert.strictEqual(p.updatedIPv4, false);
+        assert.deepStrictEqual(p.tasks, [task('t3', 'AAAA', V6)]);
+      });
+
+  it('keeps the accepted A task when AAAA is rejected', async function() {
+    list([]);
+    post('A', V4, 't1');
+    api().post(DNS).reply(409, {
+      code: 'dns_record_already_exists',
+      message: 'exists',
+      correlationId: 'c1',
+    });
     const p = await run(ips);
-    assert.strictEqual(p.updatedIPv4, true);
-    assert.strictEqual(p.updatedIPv6, true);
-    assert.ok(nock.isDone());
+    assert.strictEqual(p.tasks.length, 1);
+    assert.strictEqual(p.pending, true);
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.errorCode, 'dns_record_already_exists');
+    assert.ok(p.errorMsg.includes('correlation c1'));
+    assert.ok(p.errorMsg.startsWith('create AAAA record: 409 '));
   });
 
-  it('reports a list_records API error', async function() {
-    mock('dns-list_records', {}, errorBody);
+  it('stops when listing fails', async function() {
+    api().get(DNS).query(true).reply(401, {
+      code: 'invalid_api_key', message: 'bad key', correlationId: 'c9',
+    });
     const p = await run(ips);
     assert.strictEqual(p.error, true);
-    assert.ok(p.errorMsg.startsWith(
-        'Error Connecting to Dreamhost in list_records'));
-    assert.ok(nock.isDone());
+    assert.deepStrictEqual(p.tasks, []);
+    assert.strictEqual(p.errorCode, 'invalid_api_key');
+    assert.strictEqual(p.errorMsg,
+        'list records: 401 invalid_api_key: bad key (correlation c9)');
   });
 
-  it('reports an add_record API error', async function() {
-    list([rec('AAAA', V6_UP)]);
-    mock('dns-add_record', {record: FQDN, type: 'A', value: V4}, errorBody);
+  it('reports retryAfter on 429', async function() {
+    list([]);
+    api().post(DNS).reply(429, {code: 'rate_limited', message: 'slow'},
+        {'Retry-After': '30'});
+    api().post(DNS).reply(429, {code: 'rate_limited', message: 'slow'},
+        {'Retry-After': '30'});
     const p = await run(ips);
     assert.strictEqual(p.error, true);
-    assert.strictEqual(p.updatedIPv4, false);
-    assert.ok(nock.isDone());
-  });
-
-  it('reports a remove_record API error', async function() {
-    list([rec('A', '198.51.100.1'), rec('AAAA', V6_UP)]);
-    mock('dns-remove_record', {
-      record: FQDN, type: 'A', value: '198.51.100.1',
-    }, errorBody);
-    const p = await run(ips);
-    assert.strictEqual(p.error, true);
-    assert.ok(nock.isDone());
+    assert.strictEqual(p.retryAfter, 30);
+    assert.strictEqual(p.errorCode, 'rate_limited');
   });
 
   it('ignores an invalid IPv4 in the payload', async function() {
-    list([rec('AAAA', V6_UP)]);
+    list([rec('AAAA', V6)]);
     const p = await run({
       publicIPv4: 'not-an-ip', publicIPv6: V6, ipLookupTimeout: 1,
     });
     assert.strictEqual(p.error, false);
     assert.strictEqual(p.updatedIPv4, false);
-    assert.ok(nock.isDone());
+    assert.strictEqual(p.publicIPv4, undefined);
+    assert.strictEqual(p.publicIPv6, V6);
   });
 
-  it('saves the comment on new records', async function() {
-    list([
-      rec('A', '198.51.100.1', {comment: FQDN + ' IPv4'}),
-      rec('AAAA', V6_UP),
-    ]);
-    mock('dns-remove_record', {
-      record: FQDN, type: 'A', value: '198.51.100.1',
-    }, {result: 'success', data: 'record_removed'});
-    mock('dns-add_record', {
-      record: FQDN, type: 'A', value: V4, comment: FQDN + ' IPv4',
-    }, ok);
-    const p = await run(ips);
+  it('checks a scheduled task', async function() {
+    api().get('/v1/tasks/t1').reply(200, {taskId: 't1', status: 'success'});
+    const p = await run({
+      error: false, pending: true, updatedIPv4: true, updatedIPv6: false,
+      tasks: [task('t1', 'A', V4)], checks: 0, publicIPv4: V4,
+      publicIPv6: V6,
+    }, null, 'status');
+    assert.strictEqual(p.pending, false);
+    assert.strictEqual(p.error, false);
+    assert.strictEqual(p.checks, 1);
+    assert.strictEqual(p.tasks[0].status, 'success');
     assert.strictEqual(p.updatedIPv4, true);
-    assert.ok(nock.isDone());
+    assert.strictEqual(p.publicIPv4, V4);
   });
 
-  it('redacts the API key from list_records network errors',
+  it('does not re-fetch finished tasks', async function() {
+    const p = await run({
+      tasks: [task('t1', 'A', V4, 'success')], checks: 2,
+    }, null, 'status');
+    assert.strictEqual(p.pending, false);
+    assert.strictEqual(p.error, false);
+    assert.strictEqual(p.checks, 3);
+  });
+
+  it('reports a failed task', async function() {
+    api().get('/v1/tasks/t1').reply(200, {taskId: 't1', status: 'failure'});
+    const p = await run({tasks: [task('t1', 'A', V4)]}, null, 'status');
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.pending, false);
+    assert.ok(p.errorMsg.includes(
+        'A record home task t1 ended with status failure'));
+  });
+
+  it('keeps the task scheduled when the check is rate limited',
       async function() {
-        const logged = [];
-        const collect = (...args) => logged.push(args.map(String).join(' '));
-        nock(API).get('/').query((q) => q.cmd === 'dns-list_records')
-            .replyWithError('boom');
-        const p = await run(ips, (n1) => {
-          for (const m of ['log', 'debug', 'trace', 'warn', 'error']) {
-            n1[m] = collect;
-          }
-        });
+        api().get('/v1/tasks/t1').reply(429,
+            {code: 'rate_limited', message: 'slow'}, {'Retry-After': '30'});
+        const p = await run({tasks: [task('t1', 'A', V4)]}, null, 'status');
+        assert.strictEqual(p.tasks[0].status, 'scheduled');
+        assert.strictEqual(p.pending, true);
         assert.strictEqual(p.error, true);
-        assert.ok(p.errorMsg.startsWith(
-            'Error Connecting to Dreamhost in list_records'));
-        assert.ok(!p.errorMsg.includes(KEY));
-        assert.ok(logged.length > 0);
-        assert.ok(!logged.some((l) => l.includes(KEY)));
+        assert.strictEqual(p.retryAfter, 30);
+        assert.strictEqual(p.checks, 1);
+        assert.ok(p.errorMsg.startsWith('check task t1: 429 '));
       });
 
-  it('redacts the API key from add_record network errors',
-      async function() {
-        list([rec('AAAA', V6_UP)]);
-        nock(API).get('/').query((q) => q.cmd === 'dns-add_record')
-            .replyWithError('boom');
-        const p = await run(ips);
-        assert.strictEqual(p.error, true);
-        assert.ok(!p.errorMsg.includes(KEY));
-      });
-
-  it('never logs the API key', async function() {
-    const logged = [];
-    const collect = (...args) => logged.push(args.map(String).join(' '));
-    list([rec('A', '198.51.100.1'), rec('AAAA', V6_UP)]);
-    mock('dns-remove_record', {
-      record: FQDN, type: 'A', value: '198.51.100.1',
-    }, {result: 'success', data: 'record_removed'});
-    mock('dns-add_record', {record: FQDN, type: 'A', value: V4}, ok);
-    await run(ips, (n1) => {
-      for (const m of ['log', 'debug', 'trace', 'warn', 'error']) {
-        n1[m] = collect;
-      }
+  for (const bad of ['x', {tasks: []}, {}]) {
+    it('rejects a status check with ' + JSON.stringify(bad), async function() {
+      const p = await run(bad, null, 'status');
+      assert.strictEqual(p.error, true);
+      assert.strictEqual(p.errorMsg, 'no tasks to check');
+      assert.strictEqual(p.pending, false);
     });
+  }
+
+  it('errors on a scheduled task without taskId', async function() {
+    const p = await run({
+      tasks: [{type: 'A', name: 'home', ip: V4, status: 'scheduled'}],
+    }, null, 'status');
+    assert.strictEqual(p.error, true);
+    assert.ok(p.errorMsg.includes('taskId'));
+  });
+
+  it('errors on a blank API key without a request', async function() {
+    const p = await run(ips, null, undefined, {creds: {n1: {}}});
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.errorMsg,
+        'API key is not set: enter a DreamHost v1 API key with DNS ' +
+        'permission');
+  });
+
+  it('redacts the API key from a network error on list', async function() {
+    const logged = [];
+    api().get(DNS).query(true).replyWithError('boom ' + KEY);
+    const p = await run(ips, capture(logged));
+    assert.strictEqual(p.error, true);
+    assert.ok(p.errorMsg.startsWith('list records: '));
+    assert.ok(!JSON.stringify(p).includes(KEY));
     assert.ok(logged.length > 0);
     assert.ok(!logged.some((l) => l.includes(KEY)));
-    assert.ok(nock.isDone());
+  });
+
+  it('redacts the API key from a network error on POST', async function() {
+    const logged = [];
+    list([]);
+    api().post(DNS).times(2).replyWithError('boom ' + KEY);
+    const p = await run(ips, capture(logged));
+    assert.strictEqual(p.error, true);
+    assert.ok(p.errorMsg.includes('create A record: '));
+    assert.ok(!JSON.stringify(p).includes(KEY));
+    assert.ok(logged.length > 0);
+    assert.ok(!logged.some((l) => l.includes(KEY)));
   });
 
   it('public-ip exposes publicIpv4 and publicIpv6', async function() {

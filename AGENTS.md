@@ -29,14 +29,22 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - `test/dreamhost-dns-updater_spec.js` loads the node in a real Node-RED runtime (`node-red-node-test-helper`).
 - The DreamHost API is faked with `nock` (`require('nock').default`); network access is disabled, so any unmocked request fails the test.
 - Always pass both `publicIPv4` and `publicIPv6` in `msg.payload`, so the node never tries a public IP lookup. The invalid-IP case is the exception and uses `ipLookupTimeout: 1`.
-- DreamHost errors are returned as a body like `{result: 'error', data: 'invalid_api_key', reason: '...'}`; mock them in that shape.
+- The v1 API is mocked with `nock(...).matchHeader('authorization', 'Bearer TESTKEY123')`. DreamHost errors have a body like `{code, message, correlationId}` with an HTTP error status; `Retry-After` is a response header.
+- `beforeEach` collects nock `no match` events (`nock.emitter.on('no match', ...)`); `afterEach` asserts none occurred and no mock is left pending. Keep both.
 - Any new behaviour needs a new `it` in the spec.
+
+## Architecture
+- `index.js`: the Node-RED node. Update run and status check handlers; keeps no state between messages (task state travels on the message). Always calls `send` once, then `done`.
+- `lib/dreamhost-api.js`: DreamHost v1 HTTP client (`createClient`, `DreamHostError`); redacts the key from error messages.
+- `lib/records.js`: record name, canonical IPs, `planChange`, task status helpers.
+- `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badge.
+- `lib/redact.js`: masks the API key in any text. Never log or output anything that has not passed through it.
 
 ## Lint
 Flat config with `eslint-config-google` rules, filtered down to rules that ESLint built-ins still provide (the Google config lists rules ESLint 10 removed). Globals: `globals.node` everywhere, `globals.mocha` in `test/`.
 
 ## Dependencies
-- Runtime dependencies (`dreamhost`, `is-ip`, `public-ip`) change only deliberately.
+- The only runtime dependency is `public-ip`; the DreamHost client is `lib/dreamhost-api.js` on the built-in `fetch`, and IPs are validated with `node:net`. Runtime dependencies change only deliberately.
 - CI and OSV-Scanner gate every dependency bump; do not merge a bump that fails them.
 
 ## Docs

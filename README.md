@@ -1,22 +1,40 @@
 # DreamHost DNS Updater for Node Red
-A Node to call Dreamhost DNS APIs based on [DreamHost API Client for Node.js](https://www.npmjs.com/package/dreamhost) to update DNS entries of subdomain based on current ip address.
+A Node-RED node that keeps the A and AAAA records of a sub-domain in DreamHost DNS pointed at your current public IP addresses, using the DreamHost v1 API.
+
+## Setup
+Create a DreamHost API key with **DNS permission** in the DreamHost panel and enter it in the node together with the domain and sub-domain. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
 
 ## Usage
-On each input message, the node resolves your current public IPv4 and IPv6 addresses using [public-ip](https://github.com/sindresorhus/public-ip), then updates the DreamHost DNS records if they differ.
+The node handles two kinds of input message.
+
+**Update run** (any `msg.topic` except `status`): the node resolves your public IPv4 and IPv6 addresses with [public-ip](https://github.com/sindresorhus/public-ip), lists the records of the sub-domain, and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously: the node replies as soon as DreamHost accepts them, with the task IDs in `payload.tasks`. Records protected by DreamHost are never changed and are reported as `dns_record_protected`.
 
 Optional `msg.payload` fields:
 
   - **payload.publicIPv4** — If set to a valid IPv4 string, it is used instead of auto-detection for the A record.
   - **payload.publicIPv6** — If set to a valid IPv6 string, it is used instead of auto-detection for the AAAA record.
   - **payload.ipLookupTimeout** — Milliseconds for public IP lookup (default `10000`). Ignored for addresses supplied manually above.
+  - **payload.apiTimeout** — Milliseconds for each DreamHost request (default `30000`).
+
+**Status check** (`msg.topic = "status"`): send the previous output of the node back in, with `msg.payload.tasks` as it was output. The node fetches every task that is still `scheduled`, updates its `status` and increments `payload.checks`. Finished tasks are not fetched again. The node stores nothing between messages, so the flow decides when and how often to check (for example with a delay node, up to a limit of `checks`).
 
 Requires **Node.js 24.15 or newer** (see `package.json` `engines`). For local development with [nvm](https://github.com/nvm-sh/nvm), run `nvm use` in this repo; **`.nvmrc`** pins **24**.
 
-Output provides the following information in `msg.payload` 
-  - **payload.error** : Boolean value to inform if there was an error
-  - **payload.errorMsg** : If there was an error, the error Message, else empty string
-  - **payload.updatedIPv4** : If IPv4 was updated
-  - **payload.updatedIPv6** : If IPv6 was updated
+Output in `msg.payload` (both kinds; other `msg` properties pass through):
+
+| Field | Meaning |
+| --- | --- |
+| `error` | `true` if any request failed or any task ended badly. `false` on the first reply means DreamHost accepted the change, not that it is applied yet. |
+| `errorMsg` | Human-readable error, empty string if none. Never contains the API key. |
+| `errorCode` | DreamHost error `code` of the first error that has one, else `undefined`. |
+| `retryAfter` | Seconds to wait when DreamHost answered 429, else `undefined`. |
+| `pending` | `true` while any task is `scheduled`. |
+| `updatedIPv4` / `updatedIPv6` | A change to that record was submitted in this update run. |
+| `tasks` | One entry per submitted change: `{taskId, type, name, ip, status}`. `[]` if nothing changed. |
+| `checks` | Number of status checks done so far. |
+| `publicIPv4` / `publicIPv6` | The IPs used, so the message can be re-sent. |
+
+A task ending in anything but `scheduled` or `success` (for example `failure`) sets `error` and names the record and status. If one record is accepted and the other rejected, `tasks` keeps the accepted one.
 
 ### Example Flow
 ![A Sample Flow](examples/DreamhostDNSUpdater.png?raw=true)
