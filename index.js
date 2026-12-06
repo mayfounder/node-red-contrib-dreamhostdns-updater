@@ -210,7 +210,7 @@ module.exports = function(RED) {
   }
   RED.nodes.registerType('Dreamhost DNS Updater', DreamHostNode, {
     credentials: {
-      apiKey: {type: 'text'},
+      apiKey: {type: 'password'},
     },
   });
 };

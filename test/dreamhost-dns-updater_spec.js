@@ -364,4 +364,29 @@ describe('Dreamhost DNS Updater', function() {
     assert.strictEqual(typeof m.publicIpv4, 'function');
     assert.strictEqual(typeof m.publicIpv6, 'function');
   });
+
+  it('ships an importable example flow wiring the status loop', function() {
+    const flow = JSON.parse(require('fs').readFileSync(
+        require('path').join(__dirname, '..', 'examples',
+            'dreamhost-dns-updater.json'), 'utf8'));
+    const byId = new Map(flow.map((n) => [n.id, n]));
+    assert.strictEqual(byId.size, flow.length);
+    const updaters = flow.filter((n) => n.type === 'Dreamhost DNS Updater');
+    assert.strictEqual(updaters.length, 1);
+    const updater = updaters[0];
+    const inject = flow.find((n) => n.type === 'inject');
+    assert.strictEqual(inject.repeat, '600');
+    const delay = flow.find((n) => n.type === 'delay');
+    assert.strictEqual(delay.timeout, '120');
+    assert.strictEqual(delay.timeoutUnits, 'seconds');
+    const change = flow.find((n) => n.type === 'change');
+    assert.ok(change.rules.some((r) => r.p === 'topic' && r.to === 'status'));
+    assert.ok(change.wires.flat().includes(updater.id));
+    assert.ok(inject.wires.flat().includes(updater.id));
+    const targets = updater.wires.flat().map((id) => byId.get(id));
+    assert.ok(targets.some((n) => n.property === 'payload.error'));
+    assert.ok(targets.some((n) => n.property === 'payload.pending'));
+    flow.forEach((n) => (n.wires || []).flat().forEach(
+        (id) => assert.ok(byId.has(id), 'dangling wire ' + id)));
+  });
 });

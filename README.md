@@ -37,9 +37,22 @@ Output in `msg.payload` (both kinds; other `msg` properties pass through):
 A task ending in anything but `scheduled` or `success` (for example `failure`) sets `error` and names the record and status. If one record is accepted and the other rejected, `tasks` keeps the accepted one.
 
 ### Example Flow
-![A Sample Flow](examples/DreamhostDNSUpdater.png?raw=true)
+The package ships an importable flow: in Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater. After importing, set the domain, sub-domain and API key on the updater node.
 
-The example flow triggers the Dreamhost node on a timer; public IPs are resolved inside the node (no separate IP discovery node required).
+```
+inject --> updater --+--> switch(error?)   --> debug "error"
+  ^           ^      |
+  |           |      +--> switch(pending?) --> false: debug "result"
+  |           |                            \-> true: switch(checks < 10?)
+  |           |                                       |-- yes: delay 2 min --> change topic=status --+
+  |           |                                       \-- no: debug "gave up"                        |
+  |           +--------------------------------------------------------------------------------------+
+  +-- every 10 min
+```
+
+Defaults: the inject node runs an update every 10 minutes (and once 5 seconds after deploy), the delay waits 2 minutes between status checks, and the flow gives up after 10 checks. Public IPs are resolved inside the node, so no separate IP discovery node is needed.
+
+A status-check reply's `error` covers only that check. Errors from the update run are in its own (first) reply, which the example flow sends to the "error" debug node. A status message with no `scheduled` tasks fails with `no tasks to check`.
 
 ## Development
 Install dependencies and run the checks (Node.js 24.15 or newer):

@@ -3,7 +3,7 @@
 		category: 'function',
 		color: '#a6bbcf',
 		credentials: {
-			apiKey: {type:"text"},
+			apiKey: {type:"password"},
 		},
 		defaults: {
 			name: {value:""},
@@ -33,15 +33,45 @@
 	</div>
 	<div class="form-row">
 		<label for="node-input-subdomain"><i class="icon-tag"></i> Dreamhost Sub-Domain</label>
-		<input type="text" id="node-input-subdomain" placeholder="subdomain">
+		<input type="text" id="node-input-subdomain" placeholder="home (empty or @ = domain itself)">
 	</div>
 	<div class="form-row">
-  	<label for="node-input-apiKey"><i class="icon-tag"></i> Dreamhost API Key</label>
-  	<input type="text" id="node-input-apiKey" placeholder="key">
+		<label for="node-input-apiKey"><i class="icon-tag"></i> DreamHost API Key (v1)</label>
+		<input type="password" id="node-input-apiKey" placeholder="key">
 	</div>
 </script>
 
 <script type="text/html" data-help-name="Dreamhost DNS Updater">
-	<p>Updates a DreamHost DNS A / AAAA record for the configured subdomain using your machine&apos;s current public IP address.</p>
-	<p>Public IPv4 and IPv6 are resolved automatically via the <code>public-ip</code> npm package when you inject any message. Optionally override with <code>msg.payload.publicIPv4</code> and/or <code>msg.payload.publicIPv6</code> (valid IPs only). Use <code>msg.payload.ipLookupTimeout</code> (milliseconds) to override the default lookup timeout.</p>
+	<p>Keeps the A and AAAA records of a DreamHost sub-domain pointed at your current public IP addresses, using the DreamHost v1 API.</p>
+	<h3>Inputs</h3>
+	<dl class="message-properties">
+		<dt class="optional">payload.publicIPv4 <span class="property-type">string</span></dt>
+		<dd>Use this IPv4 address instead of auto-detection.</dd>
+		<dt class="optional">payload.publicIPv6 <span class="property-type">string</span></dt>
+		<dd>Use this IPv6 address instead of auto-detection.</dd>
+		<dt class="optional">payload.ipLookupTimeout <span class="property-type">number</span></dt>
+		<dd>Milliseconds for the public IP lookup (default 10000).</dd>
+		<dt class="optional">payload.apiTimeout <span class="property-type">number</span></dt>
+		<dd>Milliseconds for each DreamHost request (default 30000).</dd>
+		<dt class="optional">topic <span class="property-type">string</span></dt>
+		<dd>Set to <code>status</code>, with the previous reply as <code>msg.payload</code>, to check its tasks once. Any other topic starts an update run.</dd>
+	</dl>
+	<h3>Outputs</h3>
+	<dl class="message-properties">
+		<dt>payload.error <span class="property-type">boolean</span></dt>
+		<dd>True if a request failed or a task ended badly. <code>errorMsg</code>, <code>errorCode</code> and <code>retryAfter</code> (seconds, on HTTP 429) describe it. The API key is never included.</dd>
+		<dt>payload.pending <span class="property-type">boolean</span></dt>
+		<dd>True while any task is still <code>scheduled</code>.</dd>
+		<dt>payload.updatedIPv4 / updatedIPv6 <span class="property-type">boolean</span></dt>
+		<dd>A change to that record was submitted in this update run.</dd>
+		<dt>payload.tasks <span class="property-type">array</span></dt>
+		<dd>One <code>{taskId, type, name, ip, status}</code> per submitted change.</dd>
+		<dt>payload.checks <span class="property-type">number</span></dt>
+		<dd>Status checks done so far.</dd>
+		<dt>payload.publicIPv4 / publicIPv6 <span class="property-type">string</span></dt>
+		<dd>The IP addresses used.</dd>
+	</dl>
+	<h3>Details</h3>
+	<p>An update run lists the records of the sub-domain and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously, so the node replies at once with the task IDs. Send that reply back in with <code>msg.topic = "status"</code> to fetch the tasks that are still <code>scheduled</code>; it fails with <code>no tasks to check</code> if there are none. The node keeps no state, so the flow decides when to check and when to give up. Records protected by DreamHost are never changed.</p>
+	<p>For a ready-made flow with the status loop, use Import &rarr; Examples &rarr; node-red-contrib-dreamhostdns-updater.</p>
 </script>

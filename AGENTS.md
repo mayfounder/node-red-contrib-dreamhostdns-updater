@@ -32,6 +32,7 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - The v1 API is mocked with `nock(...).matchHeader('authorization', 'Bearer TESTKEY123')`. DreamHost errors have a body like `{code, message, correlationId}` with an HTTP error status; `Retry-After` is a response header.
 - `beforeEach` collects nock `no match` events (`nock.emitter.on('no match', ...)`); `afterEach` asserts none occurred and no mock is left pending. Keep both.
 - Any new behaviour needs a new `it` in the spec.
+- The example flow `examples/dreamhost-dns-updater.json` (Node-RED Import → Examples) is checked by a spec; keep it valid JSON with wires matching the README diagram. Examples must be `.json` flows, and eslint ignores `examples/**`.
 
 ## Architecture
 - `index.js`: the Node-RED node. Update run and status check handlers; keeps no state between messages (task state travels on the message). Always calls `send` once, then `done`.
