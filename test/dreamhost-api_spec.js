@@ -174,4 +174,19 @@ describe('DreamHost v1 API client', function() {
     assert.strictEqual(err.message, 'request timed out after 50 ms');
     assert.ok(!err.message.includes(KEY));
   });
+
+  it('redacts the key from header validation errors', async function() {
+    const bad = createClient({apiKey: 'SECRET\nKEY'});
+    const err = await rejection(bad.listRecords('example.com', 'home'));
+    assert.ok(err instanceof DreamHostError);
+    assert.ok(!err.message.includes('SECRET\nKEY'), err.message);
+  });
+
+  it('redacts the key from API error messages', async function() {
+    api().get('/v1/tasks/1')
+        .matchHeader('authorization', 'Bearer ' + KEY)
+        .reply(401, {code: 'bad_key', message: 'invalid key ' + KEY});
+    const err = await rejection(client.getTask('1'));
+    assert.strictEqual(err.message, 'invalid key ***');
+  });
 });
