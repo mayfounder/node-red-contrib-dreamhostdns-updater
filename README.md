@@ -22,3 +22,28 @@ Output provides the following information in `msg.payload`
 ![A Sample Flow](examples/DreamhostDNSUpdater.png?raw=true)
 
 The example flow triggers the Dreamhost node on a timer; public IPs are resolved inside the node (no separate IP discovery node required).
+
+## Development
+Install dependencies and run the checks (Node.js 22 or newer):
+
+```sh
+npm ci
+npm run lint
+npm test
+```
+
+The tests start a real Node-RED runtime and fake the DreamHost API, so they need no network access or API key.
+
+No Node.js on your machine? Run the same commands in Docker from the repo root (the anonymous `node_modules` volume keeps your local `node_modules` untouched):
+
+```sh
+docker run --rm -v "$PWD":/app -v /app/node_modules -w /app node:22 sh -c "npm ci && npm run lint && npm test"
+```
+
+### Continuous integration
+Every pull request, and every push to `master`, runs these checks (`.github/workflows/ci.yml`):
+
+  - **Test (Node 22)** and **Test (Node 24)**: `npm ci`, `npm run lint`, `npm test`.
+  - **OSV-Scanner**: scans `package-lock.json` for known vulnerabilities.
+
+`master` requires all three to pass before a pull request can be merged.
