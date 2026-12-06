@@ -18,6 +18,7 @@
   },
   "main": "index.js",
   "node-red": {
+    "version": ">=4.0.0",
     "nodes": {
       "dreamhost-dns-updater": "index.js"
     }
@@ -39,7 +40,7 @@
   "email": "ankit@mayfounder.net",
   "license": "MIT",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.15.0"
   },
   "overrides": {
     "node-fetch": "2.6.7",

@@ -6,7 +6,7 @@ Rules and gotchas for agents working in this repo. Human-oriented setup and usag
 - `npm ci`: install exactly what `package-lock.json` pins.
 - `npm run lint`: ESLint (flat config in `eslint.config.js`).
 - `npm test`: mocha, runs `test/**/*_spec.js` (see `.mocharc.json`).
-- CI (`.github/workflows/ci.yml`) runs lint and tests on Node 22 and 24, plus OSV-Scanner on the lockfile. Check names `Test (Node 22)`, `Test (Node 24)` and `OSV-Scanner` are required status checks on `master`; do not rename them without updating branch protection.
+- CI (`.github/workflows/ci.yml`) runs lint and tests on Node 24, plus OSV-Scanner on the lockfile. Check names `Test (Node 24)` and `OSV-Scanner` are required status checks on `master`; do not rename them without updating branch protection. `Test (Node 22)` must be removed from the branch protection on `master` before the Node 24 change can merge.
 
 ## Commits and releases
 - A daily workflow (`.github/workflows/release.yml`, semantic-release) publishes to npm from `master`. Commit types decide the version: `fix` gives a patch, `feat` a minor, `!` after the type or a `BREAKING CHANGE:` footer a major. `chore`, `docs`, `test`, `ci` and the like release nothing. Use Conventional Commit messages.
@@ -20,7 +20,7 @@ Rules and gotchas for agents working in this repo. Human-oriented setup and usag
 The dev machine has no Node or npm. Run every npm command in Docker from the repo root:
 
 ```sh
-docker run --rm -v "$PWD":/app -v /app/node_modules -w /app node:22 sh -c "npm ci && <cmd>"
+docker run --rm -v "$PWD":/app -v /app/node_modules -w /app node:24 sh -c "npm ci && <cmd>"
 ```
 
 The anonymous `/app/node_modules` volume stops the container from reading or overwriting the host's `node_modules` (macOS binaries do not work on Linux and vice versa). Because that volume starts empty, every run must begin with `npm ci`.
