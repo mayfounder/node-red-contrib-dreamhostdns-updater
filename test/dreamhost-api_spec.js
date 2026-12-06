@@ -57,6 +57,17 @@ describe('DreamHost v1 API client', function() {
     assert.deepStrictEqual(await client.listRecords('example.com', '@'), data);
   });
 
+  it('sends the type filter with a literal comma', async function() {
+    let seen;
+    api().get((uri) => {
+      seen = uri;
+      return uri.startsWith('/v1/dns/example.com?');
+    }).reply(200, {data: []});
+    await client.listRecords('example.com', '@');
+    assert.ok(seen.includes('type=A,AAAA'), seen);
+    assert.ok(seen.includes('name=%40'), seen);
+  });
+
   it('lists no records when data is missing', async function() {
     api().get('/v1/dns/example.com')
         .query({name: '@', type: 'A,AAAA'})
