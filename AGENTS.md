@@ -48,7 +48,7 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - `lib/node-common.js`: shared glue (`accountKey`, `clientFor`, `reply`, `isObject`, `NO_ACCOUNT`, `NO_KEY`).
 - `lib/dreamhost-api.js`: DreamHost v1 HTTP client (`createClient`, `DreamHostError`); redacts the key from error messages.
 - `lib/records.js`: record name, canonical IPs, `planChange(records, type, ip, name)`, task status helpers.
-- `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badge.
+- `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badges (`badge` for both nodes; `updaterBadge`, a blue dot naming the scheduled record types, for the updater's clean handoff to pending).
 - `lib/redact.js`: masks the API key in any text. Never log or output anything that has not passed through it.
 
 ## Packaging

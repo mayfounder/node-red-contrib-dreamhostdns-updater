@@ -54,6 +54,17 @@ The **Give up after (checks)** setting (whole number, default 10) caps the loop.
 
 The incoming `updateErrorMsg` is carried into `errorMsg`, so if one record was rejected and the other later succeeds, the final **done** message still has `error: true` naming the failure. All other incoming fields are kept; `checks` is incremented. `gaveUp` is `false` unless the node gave up.
 
+### Status badges
+
+| Badge | Node | Meaning |
+|---|---|---|
+| blue dot `A change scheduled` | updater | changed the record; the status node confirms it |
+| yellow ring `pending (n)` | task status | DreamHost has not finished yet |
+| green dot `updated` / `no change` | either | the run ended well |
+| red ring `error` / `gave up` | either | something failed; the alert fires |
+
+The updater keeps no state, so its badge shows its last run until the next one.
+
 ### Example Flow
 In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater. After importing, open the **DreamHost account** config node and enter the v1 API key (`dns:read`, `dns:write`; the file holds no key), then set the domain (and sub-domain) on the **DNS updater** node, before deploying. Otherwise the first run, 5 seconds after deploy, raises an alert.
 
