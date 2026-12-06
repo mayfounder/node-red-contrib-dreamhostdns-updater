@@ -1,6 +1,9 @@
 # DreamHost DNS Updater for Node Red
 A Node-RED node that keeps the A and AAAA records of a sub-domain in DreamHost DNS pointed at your current public IP addresses, using the DreamHost v1 API.
 
+## Requirements
+Node-RED 5.0 or later (tested on 5.0.10) running on Node.js 24.15.0 or later.
+
 ## Setup
 Create a DreamHost API key with the **`dns:read` and `dns:write` permissions** in the DreamHost panel. In Node-RED, add a **DreamHost account** config node once and enter the key there; every DreamHost node selects that account. Then set the domain and sub-domain on the updater node. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
 
@@ -53,6 +56,17 @@ Wire the updater's **pending** output to a **DNS task status** node (select the 
 The **Give up after (checks)** setting (whole number, default 10) caps the loop. When the check that reaches the limit still finds a task `scheduled`, the message goes to **done** with `gaveUp: true`, `error: true`, `pending: true` and an `errorMsg` like `gave up after 3 checks: A record home task t1 is still scheduled`. A failed check (for example HTTP 429, see `retryAfter`) keeps the task `scheduled` and is retried on the next pass, or reported with the give-up text at the limit.
 
 The incoming `updateErrorMsg` is carried into `errorMsg`, so if one record was rejected and the other later succeeds, the final **done** message still has `error: true` naming the failure. All other incoming fields are kept; `checks` is incremented. `gaveUp` is `false` unless the node gave up.
+
+### Status badges
+
+| Badge | Node | Meaning |
+|---|---|---|
+| blue dot `A change scheduled` | updater | changed the record; the status node confirms it |
+| yellow ring `pending (n)` | task status | DreamHost has not finished yet |
+| green dot `updated` / `no change` | either | the run ended well |
+| red ring `error` / `gave up` | either | something failed; the alert fires |
+
+The updater keeps no state, so its badge shows its last run until the next one.
 
 ### Example Flow
 In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater. After importing, open the **DreamHost account** config node and enter the v1 API key (`dns:read`, `dns:write`; the file holds no key), then set the domain (and sub-domain) on the **DNS updater** node, before deploying. Otherwise the first run, 5 seconds after deploy, raises an alert.

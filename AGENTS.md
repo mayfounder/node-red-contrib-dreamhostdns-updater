@@ -48,11 +48,14 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - `lib/node-common.js`: shared glue (`accountKey`, `clientFor`, `reply`, `isObject`, `NO_ACCOUNT`, `NO_KEY`).
 - `lib/dreamhost-api.js`: DreamHost v1 HTTP client (`createClient`, `DreamHostError`); redacts the key from error messages.
 - `lib/records.js`: record name, canonical IPs, `planChange(records, type, ip, name)`, task status helpers.
-- `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badge.
+- `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badges (`badge` for both nodes; `updaterBadge`, a blue dot naming the scheduled record types, for the updater's clean handoff to pending).
 - `lib/redact.js`: masks the API key in any text. Never log or output anything that has not passed through it.
 
 ## Packaging
 `package.json` `files` limits the npm package to `index.js`, `index.html`, `lib/` and `examples/` (npm adds `package.json`, `README.md` and `LICENSE`). Check with `npm pack --dry-run` (in Docker) after adding files or directories the node needs at runtime.
+
+## Supported versions
+`package.json` declares `node-red.version` `>=5.0.0` (owner-tested on Node-RED 5.0.10) and `engines.node` `>=24.15.0`; keep the README's Requirements line in step. The Flow Library scorecard (`node-red-dev` check P07) compares `engines.node` with the minimum Node of the latest Node-RED (`>=22.9` for 5.0.10) and marks the Node.js row as failed while our floor is higher; that is expected.
 
 ## Lint
 Flat config with `eslint-config-google` rules, filtered down to rules that ESLint built-ins still provide (the Google config lists rules ESLint 10 removed). Globals: `globals.node` everywhere, `globals.mocha` in `test/`.

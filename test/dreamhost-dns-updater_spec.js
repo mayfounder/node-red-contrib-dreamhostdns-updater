@@ -208,6 +208,19 @@ describe('Dreamhost DNS Updater', function() {
     assert.deepStrictEqual(p.tasks, [task('t2', 'AAAA', V6)]);
   });
 
+  it('shows which records it scheduled as a blue dot', async function() {
+    list([rec('A', '198.51.100.1'), rec('AAAA', '2001:db8::2')]);
+    put('A', '198.51.100.1', V4, 't1');
+    put('AAAA', '2001:db8::2', V6, 't2');
+    const statuses = [];
+    const {output} = await run(ips, (n1) => {
+      n1.status = (s) => statuses.push(s);
+    });
+    assert.strictEqual(output, 'pending');
+    assert.deepStrictEqual(statuses.at(-1),
+        {fill: 'blue', shape: 'dot', text: 'A, AAAA changes scheduled'});
+  });
+
   it('does nothing when records match', async function() {
     list([rec('A', V4), rec('AAAA', '2001:0DB8:0:0:0:0:0:1')]);
     const {payload: p} = await run(ips);
