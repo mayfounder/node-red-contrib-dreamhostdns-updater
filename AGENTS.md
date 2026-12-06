@@ -33,3 +33,11 @@ Flat config with `eslint-config-google` rules, filtered down to rules that ESLin
 
 ## Docs
 Update `README.md` and `AGENTS.md` in the same change as the code they describe.
+
+## Overrides and osv-scanner.toml
+`package.json` `overrides` and `osv-scanner.toml` exist only to keep the OSV-Scanner check green for dev-only vulnerabilities pulled in by node-red and mocha. Runtime dependencies are unaffected.
+- `tar` 8.1.3: `@node-red/registry` pins tar 7.5.22 exactly; 7.x still has advisories fixed only in 8.x.
+- `ws@^7` 7.5.14: `@node-red/editor-api` and `@node-red/nodes` pin ws 7.5.13 (mqtt's ws 8 is untouched).
+- `mocha` > `glob` 14.0.6 and `minimatch` 11.0.10: mocha 12 depends on glob 13 / minimatch 10, which have advisories.
+- `osv-scanner.toml` ignores the advisories left on the copies of tar, glob and minimatch BUNDLED inside `npm` 11.21.2 (which `@node-red/registry` pins exactly; overrides cannot reach bundled deps). Entries use `effectiveUntil` (30 days from 2026-12-06), so they expire and the check fails again; renew them only if node-red still pins that npm. The scanner reads the file from the directory of the scanned lockfile (repo root).
+- Remove the overrides and the toml entries once node-red unpins these versions or ships a newer bundled npm. Re-run the OSV scan afterwards (see README/CI) and re-run the tests, since tar 8 and glob 14 are major bumps over what those packages declare.
