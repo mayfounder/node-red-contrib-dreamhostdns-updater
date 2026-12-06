@@ -6,7 +6,9 @@ Rules and gotchas for agents working in this repo. Human-oriented setup and usag
 - `npm ci`: install exactly what `package-lock.json` pins.
 - `npm run lint`: ESLint (flat config in `eslint.config.js`).
 - `npm test`: mocha, runs `test/**/*_spec.js` (see `.mocharc.json`).
-- CI (`.github/workflows/ci.yml`) runs lint and tests on Node 22 and 24, plus OSV-Scanner on the lockfile. Check names `Test (Node 22)`, `Test (Node 24)` and `OSV-Scanner` are required status checks on `master`; do not rename them without updating branch protection.
+- CI (`.github/workflows/ci.yml`) runs lint and tests on Node 24, plus OSV-Scanner on the lockfile. Check names `Test (Node 24)` and `OSV-Scanner` are required status checks on `master`; do not rename them without updating branch protection. `Test (Node 22)` must be removed from the branch protection on `master` before the Node 24 change can merge.
+- Every `uses:` in the workflows is pinned to a full commit SHA with a `# vX.Y.Z` comment; Dependabot (`github-actions`) updates both. Keep new actions pinned the same way.
+- `.github/workflows/fresh-deps.yml` (`Fresh dependencies (Node 24)`, weekly and on demand) deletes `package-lock.json`, runs `npm install`, lint and tests, to catch upstream breakage early. It is not a required check; do not add it to branch protection.
 
 ## Commits and releases
 - A daily workflow (`.github/workflows/release.yml`, semantic-release) publishes to npm from `master`. Commit types decide the version: `fix` gives a patch, `feat` a minor, `!` after the type or a `BREAKING CHANGE:` footer a major. `chore`, `docs`, `test`, `ci` and the like release nothing. Use Conventional Commit messages.
@@ -20,7 +22,7 @@ Rules and gotchas for agents working in this repo. Human-oriented setup and usag
 The dev machine has no Node or npm. Run every npm command in Docker from the repo root:
 
 ```sh
-docker run --rm -v "$PWD":/app -v /app/node_modules -w /app node:22 sh -c "npm ci && <cmd>"
+docker run --rm -v "$PWD":/app -v /app/node_modules -w /app node:24 sh -c "npm ci && <cmd>"
 ```
 
 The anonymous `/app/node_modules` volume stops the container from reading or overwriting the host's `node_modules` (macOS binaries do not work on Linux and vice versa). Because that volume starts empty, every run must begin with `npm ci`.
@@ -29,14 +31,26 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - `test/dreamhost-dns-updater_spec.js` loads the node in a real Node-RED runtime (`node-red-node-test-helper`).
 - The DreamHost API is faked with `nock` (`require('nock').default`); network access is disabled, so any unmocked request fails the test.
 - Always pass both `publicIPv4` and `publicIPv6` in `msg.payload`, so the node never tries a public IP lookup. The invalid-IP case is the exception and uses `ipLookupTimeout: 1`.
-- DreamHost errors are returned as a body like `{result: 'error', data: 'invalid_api_key', reason: '...'}`; mock them in that shape.
+- The v1 API is mocked with `nock(...).matchHeader('authorization', 'Bearer TESTKEY123')`. DreamHost errors have a body like `{code, message, correlationId}` with an HTTP error status; `Retry-After` is a response header.
+- `beforeEach` collects nock `no match` events (`nock.emitter.on('no match', ...)`); `afterEach` asserts none occurred and no mock is left pending. Keep both.
 - Any new behaviour needs a new `it` in the spec.
+- The example flow `examples/dreamhost-dns-updater.json` (Node-RED Import → Examples) is checked by a spec; keep it valid JSON with wires matching the README diagram. Examples must be `.json` flows, and eslint ignores `examples/**`.
+
+## Architecture
+- `index.js`: the Node-RED node. Update run and status check handlers; keeps no state between messages (task state travels on the message). Always calls `send` once, then `done`.
+- `lib/dreamhost-api.js`: DreamHost v1 HTTP client (`createClient`, `DreamHostError`); redacts the key from error messages.
+- `lib/records.js`: record name, canonical IPs, `planChange(records, type, ip, name)`, task status helpers.
+- `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badge.
+- `lib/redact.js`: masks the API key in any text. Never log or output anything that has not passed through it.
+
+## Packaging
+`package.json` `files` limits the npm package to `index.js`, `index.html`, `lib/` and `examples/` (npm adds `package.json`, `README.md` and `LICENSE`). Check with `npm pack --dry-run` (in Docker) after adding files or directories the node needs at runtime.
 
 ## Lint
 Flat config with `eslint-config-google` rules, filtered down to rules that ESLint built-ins still provide (the Google config lists rules ESLint 10 removed). Globals: `globals.node` everywhere, `globals.mocha` in `test/`.
 
 ## Dependencies
-- Runtime dependencies (`dreamhost`, `is-ip`, `public-ip`) change only deliberately.
+- The only runtime dependency is `public-ip`; the DreamHost client is `lib/dreamhost-api.js` on the built-in `fetch`, and IPs are validated with `node:net`. Runtime dependencies change only deliberately.
 - CI and OSV-Scanner gate every dependency bump; do not merge a bump that fails them.
 
 ## Docs
@@ -47,7 +61,8 @@ Update `README.md` and `AGENTS.md` in the same change as the code they describe.
 - `tar` 8.1.3: `@node-red/registry` pins tar 7.5.22 exactly; 7.x still has advisories fixed only in 8.x.
 - `ws@^7` 7.5.14: `@node-red/editor-api` and `@node-red/nodes` pin ws 7.5.13 (mqtt's ws 8 is untouched).
 - `mocha` > `glob` 14.0.6 and `minimatch` 11.0.10: mocha 12 depends on glob 13 / minimatch 10, which have advisories.
-- `osv-scanner.toml` ignores the advisories left on the copies of tar, glob and minimatch BUNDLED inside `npm` 11.21.2 (which `@node-red/registry` pins exactly; overrides cannot reach bundled deps). Entries use `effectiveUntil = 2027-01-05` (30 days from 2026-12-06), so they expire on that date and the check fails again; renew them only if node-red still pins that npm. The scanner reads the file from the directory of the scanned lockfile (repo root).
+- `osv-scanner.toml` ignores the advisories left on the copies of tar, glob and minimatch BUNDLED inside `npm` 11.21.2 (which `@node-red/registry` pins exactly; overrides cannot reach bundled deps). Entries use `effectiveUntil = 2027-03-06` (renewed 2026-12-06 for 90 days because `@node-red/registry` still pins npm 11.21.2), so they expire on that date and the check fails again; renew them only if node-red still pins a vulnerable npm, after re-scanning without the toml and dropping entries the scan no longer reports. The scanner reads the file from the directory of the scanned lockfile (repo root).
+- Re-checked 2026-12-06: removing `ws@^7` makes the scan report GHSA-37g9-w4hg-h9qr (ws 7.5.13), so it stays. Removing the `tar` or `mocha` overrides keeps the scan green, but only because the toml IDs match the same advisories on the resulting copies (tar 7.5.22, glob 13.0.6, minimatch 10.2.x) and mask them, so those overrides stay too.
 - Do not remove the `tar` override while the `osv-scanner.toml` ignores exist: the ignored tar IDs would then also mask the vulnerable root tar 7.5.22.
 - Run the OSV scan locally with: `docker run --rm -v "$PWD":/src ghcr.io/google/osv-scanner:latest scan source --lockfile=/src/package-lock.json`.
 - Remove the overrides and the toml entries once node-red unpins these versions or ships a newer bundled npm. Re-run the OSV scan afterwards (see the command above) and re-run the tests, since tar 8 and glob 14 are major bumps over what those packages declare.
