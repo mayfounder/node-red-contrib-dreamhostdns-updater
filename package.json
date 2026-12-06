@@ -15,6 +15,12 @@
     "node-red-node-test-helper": "^0.3.6"
   },
   "main": "index.js",
+  "files": [
+    "index.js",
+    "index.html",
+    "lib/",
+    "examples/"
+  ],
   "node-red": {
     "version": ">=4.0.0",
     "nodes": {
