@@ -47,6 +47,11 @@ describe('example flow', function() {
     assert.strictEqual(delay.timeout, '2');
     assert.strictEqual(delay.timeoutUnits, 'minutes');
     assert.strictEqual(inject.repeat, '600');
+    assert.strictEqual(inject.once, true);
+    assert.strictEqual(inject.onceDelay, 5);
+    assert.strictEqual(status.maxChecks, 10);
+    assert.strictEqual(updater.domain, '');
+    assert.strictEqual(updater.subdomain, '');
     assert.deepStrictEqual(inject.wires, [[updater.id]]);
     assert.strictEqual(sw.property, 'payload.error');
     assert.deepStrictEqual(sw.rules, [{t: 'true'}]);
@@ -66,6 +71,8 @@ describe('example flow', function() {
         assert.ok(ids.includes(target), `${n.id} wires to unknown ${target}`);
       }
     }
-    assert.ok(!text.includes('credentials'), 'no credentials in the file');
+    for (const n of flow) {
+      assert.ok(!('credentials' in n), `${n.id} carries credentials`);
+    }
   });
 });

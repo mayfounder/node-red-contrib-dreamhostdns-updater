@@ -287,6 +287,17 @@ describe('Dreamhost DNS Updater', function() {
     assert.strictEqual(output, 'done');
     assert.strictEqual(p.error, true);
     assert.strictEqual(p.errorMsg, NO_KEY);
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
+  });
+
+  it('errors when the account has no API key at all', async function() {
+    const {payload: p, output} = await run(ips, null, {creds: {acc: {}}});
+    assert.strictEqual(output, 'done');
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.errorMsg, NO_KEY);
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
   });
 
   it('errors when no account is selected, without a request',
@@ -370,6 +381,8 @@ describe('Dreamhost DNS Updater', function() {
         {creds: {acc: {apiKey: '  ' + KEY + ' '}}});
     assert.ok(p.errorMsg.startsWith('list records: '));
     assert.ok(!JSON.stringify(p).includes(KEY));
+    assert.ok(logged.length > 0);
+    assert.ok(!logged.some((l) => l.includes(KEY)));
   });
 
   it('redacts the API key from a network error on list', async function() {

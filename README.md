@@ -9,7 +9,7 @@ Every message sent to the updater node starts an update run (`msg.topic` is igno
 
 The node has two outputs, and each message leaves on exactly one:
 
-  1. **done**: no task is waiting (nothing to change, or an error before any change was accepted).
+  1. **done**: no task is waiting (nothing to change, an error before any change was accepted, or accepted tasks that are already `success`).
   2. **pending**: at least one task is still `scheduled` (`payload.pending` is `true`).
 
 Optional `msg.payload` fields:
@@ -28,8 +28,8 @@ Output in `msg.payload` (other `msg` properties pass through):
 | `error` | `true` if any request failed or any task ended badly. `false` on the first reply means DreamHost accepted the change, not that it is applied yet. |
 | `errorMsg` | Human-readable error, empty string if none. Never contains the API key. |
 | `updateErrorMsg` | The `errorMsg` of this update run, empty string if none. |
-| `errorCode` | DreamHost error `code` of the first error that has one, else `undefined`. |
-| `retryAfter` | Seconds to wait when DreamHost answered 429, else `undefined`. |
+| `errorCode` | DreamHost error `code` of the first error that has one, among the errors of the node that sent the message, else `undefined`. The status node does not copy the update run's code; only its own errors set it (that run's text is in `updateErrorMsg`). |
+| `retryAfter` | Seconds to wait when DreamHost answered 429 to the node that sent the message, else `undefined`. |
 | `pending` | `true` while any task is `scheduled`. |
 | `gaveUp` | Set by the DNS task status node: `true` when it stopped checking at its limit (the updater does not set it). |
 | `updatedIPv4` / `updatedIPv6` | A change to that record was submitted in this update run. |
@@ -50,7 +50,7 @@ The **Give up after (checks)** setting (whole number, default 10) caps the loop.
 The incoming `updateErrorMsg` is carried into `errorMsg`, so if one record was rejected and the other later succeeds, the final **done** message still has `error: true` naming the failure. All other incoming fields are kept; `checks` is incremented. `gaveUp` is `false` unless the node gave up.
 
 ### Example Flow
-In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater. Select your DreamHost account on the account node (the file holds no key).
+In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater. After importing, open the **DreamHost account** config node and enter the v1 API key (`dns:read`, `dns:write`; the file holds no key), then set the domain (and sub-domain) on the **DNS updater** node, before deploying. Otherwise the first run, 5 seconds after deploy, raises an alert.
 
 ```
 [every 10 min]

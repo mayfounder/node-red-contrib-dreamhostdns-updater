@@ -45,6 +45,7 @@
 		align: "right",
 		inputLabels: "trigger",
 		outputLabels: ["done", "pending"],
+		paletteLabel: "DNS updater",
 		label: function() {
 			return this.name||"Dreamhost DNS Updater";
 		}
@@ -86,7 +87,7 @@
 	<p>Every message starts an update run; <code>msg.topic</code> is ignored.</p>
 	<h3>Outputs</h3>
 	<ol>
-		<li><b>done</b>: no task is waiting (nothing to change, or an error before any change was accepted).</li>
+		<li><b>done</b>: no task is waiting (nothing to change, an error before any change was accepted, or accepted tasks that are already <code>success</code>).</li>
 		<li><b>pending</b>: at least one change was accepted and its task is still <code>scheduled</code>. Wire it to a DNS task status node.</li>
 	</ol>
 	<p>Each message goes out on exactly one output.</p>
@@ -127,6 +128,7 @@
 		align: "right",
 		inputLabels: "check",
 		outputLabels: ["done", "pending"],
+		paletteLabel: "DNS task status",
 		label: function() {
 			return this.name||"DNS task status";
 		}

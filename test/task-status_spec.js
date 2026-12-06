@@ -2,7 +2,7 @@ const assert = require('assert');
 const nock = require('nock').default;
 const helper = require('node-red-node-test-helper');
 const dhNode = require('../index.js');
-const {NO_KEY} = require('../lib/node-common');
+const {NO_ACCOUNT, NO_KEY} = require('../lib/node-common');
 
 helper.init(require.resolve('node-red'));
 
@@ -152,6 +152,8 @@ describe('Dreamhost DNS Task Status', function() {
     assert.strictEqual(p.errorMsg, 'gave up after 3 checks: A record home ' +
       'task t1 is still scheduled');
     assert.strictEqual(last.text, 'gave up');
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
   });
 
   it('does not give up one check before the limit', async function() {
@@ -224,6 +226,8 @@ describe('Dreamhost DNS Task Status', function() {
       assert.strictEqual(output, 'done');
       assert.strictEqual(p.errorMsg, 'no tasks to check');
       assert.strictEqual(p.pending, false);
+      await settle();
+      assert.strictEqual(outputs, 1, 'exactly one output');
     });
   }
 
@@ -235,15 +239,45 @@ describe('Dreamhost DNS Task Status', function() {
         assert.strictEqual(p.errorMsg, NO_KEY);
         assert.strictEqual(p.pending, false);
         assert.strictEqual(p.gaveUp, false);
+        await settle();
+        assert.strictEqual(outputs, 1, 'exactly one output');
       });
 
   it('errors on a scheduled task without taskId', async function() {
-    const {payload: p} = await run(incoming([{type: 'A', name: 'home',
-      ip: V4, status: 'scheduled'}], {checks: 0}));
+    const {payload: p, output} = await run(incoming([{type: 'A',
+      name: 'home', ip: V4, status: 'scheduled'}], {checks: 0}));
+    assert.strictEqual(output, 'done');
     assert.ok(p.errorMsg.includes(
         'check task: scheduled task has no taskId'), p.errorMsg);
     assert.strictEqual(p.error, true);
+    assert.strictEqual(p.gaveUp, false);
+    assert.strictEqual(p.pending, false);
+    await settle();
+    assert.strictEqual(outputs, 1, 'exactly one output');
   });
+
+  it('sends no account to done even with scheduled tasks',
+      async function() {
+        const flow = makeFlow();
+        delete flow[1].account;
+        outputs = 0;
+        await helper.load(dhNode, flow, credentials);
+        const n1 = helper.getNode('n1');
+        const out = new Promise((resolve) => {
+          for (const name of ['done', 'pending']) {
+            helper.getNode(name).on('input', (m) => {
+              outputs++;
+              resolve({payload: m.payload, output: name});
+            });
+          }
+        });
+        n1.receive({payload: incoming([task('t1', 'A', V4)])});
+        const {payload: p, output} = await out;
+        await settle();
+        assert.strictEqual(output, 'done');
+        assert.strictEqual(p.errorMsg, NO_ACCOUNT);
+        assert.strictEqual(outputs, 1, 'exactly one output');
+      });
 
   it('uses 10 checks when maxChecks is invalid', async function() {
     getTask('t1', 'scheduled');

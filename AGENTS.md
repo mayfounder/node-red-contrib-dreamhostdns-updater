@@ -35,6 +35,7 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - `beforeEach` collects nock `no match` events (`nock.emitter.on('no match', ...)`); `afterEach` asserts none occurred and no mock is left pending. Keep both.
 - Any new behaviour needs a new `it` in the spec.
 - `test/task-status_spec.js` covers the status node with the same harness (node `n1` of type `Dreamhost DNS Task Status`, `maxChecks: 3`).
+- `test/end-to-end_spec.js` wires the updater's pending output straight to the status node (no delay) and checks a mixed run ends in exactly one done message.
 - The example flow `examples/dreamhost-dns-updater.json` (Node-RED Import → Examples) is checked by `test/example-flow_spec.js` (8 nodes, one alert switch, no credentials); keep the README diagram matching its wires and keep it valid JSON. Examples must be `.json` flows, and eslint ignores `examples/**`.
 
 ## Architecture
