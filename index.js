@@ -17,6 +17,14 @@ module.exports = function(RED) {
     this.record = this.subdomain + '.' + this.domain;
     this.apiKey = this.credentials.apiKey;
     const node = this;
+    /**
+     * Replaces every occurrence of the API key in a string with ***
+     * @param {string} text - text that may contain the API key
+     * @return {string}
+     */
+    const redact = function(text) {
+      return node.apiKey ? text.split(node.apiKey).join('***') : text;
+    };
     const addRecord = function(record, msg) {
       node.log('Adding Record: ' + JSON.stringify(record));
       return node.dh.dns.addRecord(record);
@@ -77,7 +85,7 @@ module.exports = function(RED) {
             });
             msg.payload = {
               'error': true,
-              'errorMsg': JSON.stringify(err),
+              'errorMsg': redact(JSON.stringify(err)),
               'updatedIPv4': false,
               'updatedIPv6': false,
             };
@@ -85,10 +93,11 @@ module.exports = function(RED) {
           });
     };
     const connectionError = function(err, state, msg) {
-      let errorMsg = 'Error Connecting to Dreamhost: ' + JSON.stringify(err);
+      let errorMsg = 'Error Connecting to Dreamhost: ' +
+        redact(JSON.stringify(err));
       if (state) {
         errorMsg = 'Error Connecting to Dreamhost in ' + state + ' : ' +
-                    JSON.stringify(err);
+                    redact(JSON.stringify(err));
       }
       node.error(errorMsg);
       node.status({

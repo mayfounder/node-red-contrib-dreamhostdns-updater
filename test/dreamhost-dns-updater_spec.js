@@ -213,6 +213,35 @@ describe('Dreamhost DNS Updater', function() {
     assert.ok(nock.isDone());
   });
 
+  it('redacts the API key from list_records network errors',
+      async function() {
+        const logged = [];
+        const collect = (...args) => logged.push(args.map(String).join(' '));
+        nock(API).get('/').query((q) => q.cmd === 'dns-list_records')
+            .replyWithError('boom');
+        const p = await run(ips, (n1) => {
+          for (const m of ['log', 'debug', 'trace', 'warn', 'error']) {
+            n1[m] = collect;
+          }
+        });
+        assert.strictEqual(p.error, true);
+        assert.ok(p.errorMsg.startsWith(
+            'Error Connecting to Dreamhost in list_records'));
+        assert.ok(!p.errorMsg.includes(KEY));
+        assert.ok(logged.length > 0);
+        assert.ok(!logged.some((l) => l.includes(KEY)));
+      });
+
+  it('redacts the API key from add_record network errors',
+      async function() {
+        list([rec('AAAA', V6_UP)]);
+        nock(API).get('/').query((q) => q.cmd === 'dns-add_record')
+            .replyWithError('boom');
+        const p = await run(ips);
+        assert.strictEqual(p.error, true);
+        assert.ok(!p.errorMsg.includes(KEY));
+      });
+
   it('never logs the API key', async function() {
     const logged = [];
     const collect = (...args) => logged.push(args.map(String).join(' '));
