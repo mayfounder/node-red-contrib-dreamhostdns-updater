@@ -1,0 +1,1 @@
+{"spec": "test/**/*_spec.js", "timeout": 10000, "exit": true}
