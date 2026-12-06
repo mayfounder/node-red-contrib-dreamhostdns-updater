@@ -9,7 +9,12 @@
   },
   "devDependencies": {
     "eslint": "^10.8.0",
-    "eslint-config-google": "^0.14.0"
+    "eslint-config-google": "^0.14.0",
+    "globals": "^17.15.0",
+    "mocha": "^12.0.3",
+    "nock": "^15.0.7",
+    "node-red": "^5.0.10",
+    "node-red-node-test-helper": "^0.3.6"
   },
   "main": "index.js",
   "node-red": {
@@ -18,7 +23,8 @@
     }
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "lint": "eslint .",
+    "test": "mocha"
   },
   "repository": {
     "type": "git",
@@ -36,7 +42,13 @@
     "node": ">=22.0.0"
   },
   "overrides": {
-    "node-fetch": "2.6.7"
+    "node-fetch": "2.6.7",
+    "tar": "8.1.3",
+    "ws@^7": "7.5.14",
+    "mocha": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.10"
+    }
   },
   "bugs": {
     "url": "https://github.com/mayfounder/node-red-contrib-dreamhostdns-updater/issues"
