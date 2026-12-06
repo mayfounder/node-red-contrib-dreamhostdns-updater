@@ -1,21 +1,52 @@
 <script type="text/javascript">
-	RED.nodes.registerType('Dreamhost DNS Updater',{
-		category: 'function',
-		color: '#a6bbcf',
+	RED.nodes.registerType('dreamhost-account',{
+		category: 'config',
 		credentials: {
-			apiKey: {type:"text"},
+			apiKey: {type:"password"},
 		},
 		defaults: {
 			name: {value:""},
-			domain: {value: ""},
+		},
+		label: function() {
+			return this.name||"DreamHost account";
+		}
+	});
+</script>
+
+<script type="text/html" data-template-name="dreamhost-account">
+	<div class="form-row">
+		<label for="node-config-input-name"><i class="icon-tag"></i> Name</label>
+		<input type="text" id="node-config-input-name" placeholder="Name">
+	</div>
+	<div class="form-row">
+		<label for="node-config-input-apiKey"><i class="icon-tag"></i> DreamHost API Key (v1)</label>
+		<input type="password" id="node-config-input-apiKey" placeholder="key">
+	</div>
+</script>
+
+<script type="text/html" data-help-name="dreamhost-account">
+	<p>Holds the DreamHost v1 API key shared by the DreamHost nodes.</p>
+	<p>Create the key in the DreamHost Panel &rarr; API with the <code>dns:read</code> and <code>dns:write</code> permissions. Keys made for the old DreamHost API do not work. The key is stored as a Node-RED credential and is never put in a message or log.</p>
+</script>
+
+<script type="text/javascript">
+	RED.nodes.registerType('Dreamhost DNS Updater',{
+		category: 'function',
+		color: '#a6bbcf',
+		defaults: {
+			name: {value:""},
+			account: {value: "", type: "dreamhost-account", required: true},
+			domain: {value: "", required: true},
 			subdomain: {value: ""},
+			ipVersion: {value: "both"},
 		},
 		inputs:1,
-		outputs:1,
+		outputs:2,
 		icon: "bridge.png",
 		align: "right",
 		inputLabels: "trigger",
-		outputLabels: ["status"],
+		outputLabels: ["done", "pending"],
+		paletteLabel: "DNS updater",
 		label: function() {
 			return this.name||"Dreamhost DNS Updater";
 		}
@@ -28,20 +59,128 @@
 		<input type="text" id="node-input-name" placeholder="Name">
 	</div>
 	<div class="form-row">
+		<label for="node-input-account"><i class="icon-tag"></i> DreamHost Account</label>
+		<input type="text" id="node-input-account">
+	</div>
+	<div class="form-row">
 		<label for="node-input-domain"><i class="icon-tag"></i> Dreamhost Domain</label>
 		<input type="text" id="node-input-domain" placeholder="mydomain.com">
 	</div>
 	<div class="form-row">
 		<label for="node-input-subdomain"><i class="icon-tag"></i> Dreamhost Sub-Domain</label>
-		<input type="text" id="node-input-subdomain" placeholder="subdomain">
+		<input type="text" id="node-input-subdomain" placeholder="home (empty or @ = domain itself)">
 	</div>
 	<div class="form-row">
-  	<label for="node-input-apiKey"><i class="icon-tag"></i> Dreamhost API Key</label>
-  	<input type="text" id="node-input-apiKey" placeholder="key">
+		<label for="node-input-ipVersion"><i class="icon-tag"></i> Update records</label>
+		<select id="node-input-ipVersion">
+			<option value="both">A and AAAA (IPv4 and IPv6)</option>
+			<option value="v4">A only (IPv4)</option>
+			<option value="v6">AAAA only (IPv6)</option>
+		</select>
 	</div>
 </script>
 
 <script type="text/html" data-help-name="Dreamhost DNS Updater">
-	<p>Updates a DreamHost DNS A / AAAA record for the configured subdomain using your machine&apos;s current public IP address.</p>
-	<p>Public IPv4 and IPv6 are resolved automatically via the <code>public-ip</code> npm package when you inject any message. Optionally override with <code>msg.payload.publicIPv4</code> and/or <code>msg.payload.publicIPv6</code> (valid IPs only). Use <code>msg.payload.ipLookupTimeout</code> (milliseconds) to override the default lookup timeout.</p>
+	<p>Keeps the A and AAAA records of a DreamHost sub-domain pointed at your current public IP addresses, using the DreamHost v1 API.</p>
+	<h3>Inputs</h3>
+	<dl class="message-properties">
+		<dt class="optional">payload.publicIPv4 <span class="property-type">string</span></dt>
+		<dd>Use this IPv4 address instead of auto-detection.</dd>
+		<dt class="optional">payload.publicIPv6 <span class="property-type">string</span></dt>
+		<dd>Use this IPv6 address instead of auto-detection.</dd>
+		<dt class="optional">payload.ipLookupTimeout <span class="property-type">number</span></dt>
+		<dd>Milliseconds for the public IP lookup (default 10000).</dd>
+		<dt class="optional">payload.apiTimeout <span class="property-type">number</span></dt>
+		<dd>Milliseconds for each DreamHost request (default 30000).</dd>
+	</dl>
+	<p>Every message starts an update run; <code>msg.topic</code> is ignored.</p>
+	<h3>Outputs</h3>
+	<ol>
+		<li><b>done</b>: no task is waiting (nothing to change, an error before any change was accepted, or accepted tasks that are already <code>success</code>).</li>
+		<li><b>pending</b>: at least one change was accepted and its task is still <code>scheduled</code>. Wire it to a DNS task status node.</li>
+	</ol>
+	<p>Each message goes out on exactly one output.</p>
+	<p>A ready-made flow: Import, Examples, node-red-contrib-dreamhostdns-updater.</p>
+	<dl class="message-properties">
+		<dt>payload.error <span class="property-type">boolean</span></dt>
+		<dd>True if a request failed or a task ended badly. <code>errorMsg</code>, <code>errorCode</code> and <code>retryAfter</code> (seconds, on HTTP 429) describe it. The API key is never included.</dd>
+		<dt>payload.updateErrorMsg <span class="property-type">string</span></dt>
+		<dd>The error text of this update run, empty if none. It stays the same when later nodes change <code>errorMsg</code>.</dd>
+		<dt>payload.pending <span class="property-type">boolean</span></dt>
+		<dd>True while any task is still <code>scheduled</code>.</dd>
+		<dt>payload.updatedIPv4 / updatedIPv6 <span class="property-type">boolean</span></dt>
+		<dd>A change to that record was submitted in this update run.</dd>
+		<dt>payload.tasks <span class="property-type">array</span></dt>
+		<dd>One <code>{taskId, type, name, ip, status}</code> per submitted change.</dd>
+		<dt>payload.checks <span class="property-type">number</span></dt>
+		<dd>Status checks done so far (0 from this node).</dd>
+		<dt>payload.publicIPv4 / publicIPv6 <span class="property-type">string</span></dt>
+		<dd>The IP addresses used.</dd>
+	</dl>
+	<h3>Details</h3>
+	<p>An update run lists the records of the sub-domain and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously, so the node replies at once with the task IDs; use a DNS task status node on the pending output to follow them. The node keeps no state. Records protected by DreamHost are never changed.</p>
+	<p>Select a DreamHost account node that holds a v1 API key with the <code>dns:read</code> and <code>dns:write</code> permissions. Leave Sub-Domain empty, or enter <code>@</code>, to update the domain itself.</p>
+	<p><b>Update records</b> chooses which records are managed: A and AAAA, A only or AAAA only. The other family is neither looked up nor changed, and its <code>payload</code> IP is ignored.</p>
+	<p>Public IPs are looked up over HTTPS only (icanhazip.com and ipify.org), never DNS, because some networks redirect DNS and then return the resolver's address.</p>
+</script>
+
+<script type="text/javascript">
+	RED.nodes.registerType('Dreamhost DNS Task Status',{
+		category: 'function',
+		color: '#a6bbcf',
+		defaults: {
+			name: {value:""},
+			account: {value: "", type: "dreamhost-account", required: true},
+			maxChecks: {value: 10, required: true, validate: function(v) { return /^[1-9]\d*$/.test(String(v)); }},
+		},
+		inputs:1,
+		outputs:2,
+		icon: "bridge.png",
+		align: "right",
+		inputLabels: "check",
+		outputLabels: ["done", "pending"],
+		paletteLabel: "DNS task status",
+		label: function() {
+			return this.name||"DNS task status";
+		}
+	});
+</script>
+
+<script type="text/html" data-template-name="Dreamhost DNS Task Status">
+	<div class="form-row">
+		<label for="node-input-name"><i class="icon-tag"></i> Name</label>
+		<input type="text" id="node-input-name" placeholder="Name">
+	</div>
+	<div class="form-row">
+		<label for="node-input-account"><i class="icon-tag"></i> DreamHost Account</label>
+		<input type="text" id="node-input-account">
+	</div>
+	<div class="form-row">
+		<label for="node-input-maxChecks"><i class="icon-tag"></i> Give up after (checks)</label>
+		<input type="number" id="node-input-maxChecks" min="1" step="1">
+	</div>
+</script>
+
+<script type="text/html" data-help-name="Dreamhost DNS Task Status">
+	<p>Checks the DreamHost tasks of an update run once per message and gives up after a set number of checks.</p>
+	<h3>Inputs</h3>
+	<p>The <b>pending</b> output of the Dreamhost DNS Updater, or this node's own <b>pending</b> output, after a delay. The delay node you place in the flow decides how long to wait between checks.</p>
+	<h3>Outputs</h3>
+	<ol>
+		<li><b>done</b>: no task is waiting any more, the node gave up, or the message could not be checked (no account, no key, no tasks).</li>
+		<li><b>pending</b>: a task is still <code>scheduled</code> and the limit is not reached. Wire it back through a delay to this node's input.</li>
+	</ol>
+	<p>Each message goes out on exactly one output. The payload keeps all incoming fields.</p>
+	<dl class="message-properties">
+		<dt>payload.gaveUp <span class="property-type">boolean</span></dt>
+		<dd>True when a task was still <code>scheduled</code> at the last allowed check. <code>error</code> is then true and <code>errorMsg</code> says which task.</dd>
+		<dt>payload.checks <span class="property-type">number</span></dt>
+		<dd>Status checks done so far, including this one.</dd>
+		<dt>payload.error / errorMsg <span class="property-type">boolean / string</span></dt>
+		<dd>Includes the update run's own error (<code>updateErrorMsg</code>), failed checks and tasks that ended badly. The API key is never included.</dd>
+		<dt>payload.tasks <span class="property-type">array</span></dt>
+		<dd>The tasks with their current <code>status</code>.</dd>
+	</dl>
+	<h3>Details</h3>
+	<p>Only <code>scheduled</code> tasks are fetched. A failed check keeps the task <code>scheduled</code> so the next pass retries it. Give up after must be a whole number of 1 or more (default 10). The node keeps no state between messages.</p>
 </script>

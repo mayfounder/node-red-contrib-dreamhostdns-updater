@@ -1,0 +1,58 @@
+[
+  {
+    "id": "a1b2c3d4e5f60001", "type": "inject", "name": "every 10 min",
+    "props": [{"p": "payload"}],
+    "repeat": "600", "crontab": "", "once": true, "onceDelay": 5,
+    "topic": "", "payload": "", "payloadType": "date",
+    "x": 140, "y": 120, "wires": [["a1b2c3d4e5f60002"]]
+  },
+  {
+    "id": "a1b2c3d4e5f60002", "type": "Dreamhost DNS Updater", "name": "",
+    "account": "a1b2c3d4e5f60008", "domain": "", "subdomain": "", "ipVersion": "both",
+    "x": 360, "y": 120,
+    "wires": [
+      ["a1b2c3d4e5f60006", "a1b2c3d4e5f60005"],
+      ["a1b2c3d4e5f60003"]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60003", "type": "delay", "name": "wait 2 min",
+    "pauseType": "delay", "timeout": "2", "timeoutUnits": "minutes",
+    "rate": "1", "nbRateUnits": "1", "rateUnits": "second",
+    "randomFirst": "1", "randomLast": "5", "randomUnits": "seconds",
+    "drop": false, "allowrate": false, "outputs": 1,
+    "x": 360, "y": 240, "wires": [["a1b2c3d4e5f60004"]]
+  },
+  {
+    "id": "a1b2c3d4e5f60004", "type": "Dreamhost DNS Task Status", "name": "",
+    "account": "a1b2c3d4e5f60008", "maxChecks": 10,
+    "x": 360, "y": 360,
+    "wires": [
+      ["a1b2c3d4e5f60006", "a1b2c3d4e5f60005"],
+      ["a1b2c3d4e5f60003"]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60005", "type": "switch", "name": "error?",
+    "property": "payload.error", "propertyType": "msg",
+    "rules": [{"t": "true"}], "checkall": "true", "repair": false,
+    "outputs": 1, "x": 600, "y": 200, "wires": [["a1b2c3d4e5f60007"]]
+  },
+  {
+    "id": "a1b2c3d4e5f60006", "type": "debug", "name": "result",
+    "active": true, "tosidebar": true, "console": false, "tostatus": false,
+    "complete": "payload", "targetType": "msg",
+    "x": 600, "y": 120, "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f60007", "type": "debug", "name": "send alert here",
+    "info": "Replace this node with an alert: email, Pushover, Telegram or similar. It receives every finished update that ended with payload.error true, including gaveUp.",
+    "active": true, "tosidebar": true, "console": false, "tostatus": false,
+    "complete": "payload", "targetType": "msg",
+    "x": 820, "y": 200, "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f60008", "type": "dreamhost-account",
+    "name": "DreamHost account"
+  }
+]
