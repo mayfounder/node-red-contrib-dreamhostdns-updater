@@ -18,7 +18,7 @@ Optional `msg.payload` fields:
 
 **Status check** (`msg.topic = "status"`): send the previous output of the node back in, with `msg.payload.tasks` as it was output. The node fetches every task that is still `scheduled`, updates its `status` and increments `payload.checks`. Finished tasks are not fetched again. The node stores nothing between messages, so the flow decides when and how often to check (for example with a delay node, up to a limit of `checks`).
 
-Requires **Node.js 24.15 or newer** (see `package.json` `engines`). For local development with [nvm](https://github.com/nvm-sh/nvm), run `nvm use` in this repo; **`.nvmrc`** pins **24**.
+Requires **Node.js 24.15 or newer** (see `package.json` `engines`). For local development with [nvm](https://github.com/nvm-sh/nvm), run `nvm use` in this repo; **`.nvmrc`** selects Node **24** (make sure the installed 24.x is 24.15 or newer).
 
 Output in `msg.payload` (both kinds; other `msg` properties pass through):
 
@@ -87,3 +87,6 @@ Releases are automated. A scheduled GitHub Actions workflow (`.github/workflows/
 - The next version comes from the commit messages since the last release tag (Conventional Commits): `fix:` gives a patch, `feat:` a minor, and `!` or a `BREAKING CHANGE:` footer a major. Other types (`chore`, `docs`, `test`, `ci`) do not release.
 - Publishing uses npm trusted publishing (OIDC), so there is no npm token, and each package version carries npm provenance. Each release also gets a git tag (`vX.Y.Z`) and a GitHub release.
 - The `version` field in `package.json` in the repository is not the published version. The release sets it only inside the published package. Check the git tags or npm for the current version.
+
+## License
+[MIT](LICENSE)

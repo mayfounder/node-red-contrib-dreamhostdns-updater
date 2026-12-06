@@ -44,7 +44,7 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 - `lib/redact.js`: masks the API key in any text. Never log or output anything that has not passed through it.
 
 ## Packaging
-`package.json` `files` limits the npm package to `index.js`, `index.html`, `lib/` and `examples/` (npm adds `package.json`, `README.md` and any LICENSE). Check with `npm pack --dry-run` (in Docker) after adding files or directories the node needs at runtime.
+`package.json` `files` limits the npm package to `index.js`, `index.html`, `lib/` and `examples/` (npm adds `package.json`, `README.md` and `LICENSE`). Check with `npm pack --dry-run` (in Docker) after adding files or directories the node needs at runtime.
 
 ## Lint
 Flat config with `eslint-config-google` rules, filtered down to rules that ESLint built-ins still provide (the Google config lists rules ESLint 10 removed). Globals: `globals.node` everywhere, `globals.mocha` in `test/`.
