@@ -193,6 +193,25 @@ describe('DreamHost v1 API client', function() {
     assert.ok(!err.message.includes('SECRET\nKEY'), err.message);
   });
 
+  it('appends error details and required permissions', async function() {
+    api().get('/v1/tasks/1')
+        .reply(403, {
+          code: 'invalid_parameter',
+          message: 'Invalid request parameters.',
+          correlationId: 'c2',
+          details: [
+            {field: 'type', code: 'invalid_value',
+              message: 'must be one of A, AAAA ' + KEY},
+            {code: 'duplicate', message: 'duplicate input'},
+          ],
+          requiredPermissions: ['dns:write'],
+        });
+    const err = await rejection(client.getTask('1'));
+    assert.strictEqual(err.message,
+        'Invalid request parameters. (type: must be one of A, AAAA ***) ' +
+        '(duplicate input) (requires dns:write)');
+  });
+
   it('redacts the key from API error messages', async function() {
     api().get('/v1/tasks/1')
         .matchHeader('authorization', 'Bearer ' + KEY)

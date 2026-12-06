@@ -9,6 +9,8 @@ const DEFAULT_API_TIMEOUT = 30000;
 const DEFAULT_IP_TIMEOUT = 10000;
 const NO_KEY = 'API key is not set: enter a DreamHost v1 API key with DNS ' +
   'permission';
+const NO_DOMAIN = 'domain is not set: enter the DreamHost domain on this ' +
+  'node';
 
 /**
  * @param {*} value - any value
@@ -28,7 +30,8 @@ module.exports = function(RED) {
     this.domain = String(config.domain || '').trim();
     this.recordName = recordName(config.subdomain);
     const node = this;
-    const key = () => (node.credentials || {}).apiKey;
+    const key = () =>
+      String((node.credentials || {}).apiKey || '').trim();
 
     /**
      * Works out the IPs to publish, looking them up when not supplied
@@ -84,6 +87,12 @@ module.exports = function(RED) {
           await client.updateRecord(node.domain, plan.current, ip) :
           await client.createRecord(node.domain,
               {name: node.recordName, type, ip});
+        if (!isObject(res) || !res.taskId) {
+          out.errors.push({
+            text: `${verb} ${type} record: DreamHost returned no task ID`,
+          });
+          return false;
+        }
         out.tasks.push({
           taskId: res.taskId, type, name: node.recordName, ip,
           status: res.status || 'scheduled',
@@ -184,6 +193,8 @@ module.exports = function(RED) {
       try {
         if (!key()) {
           payload = buildPayload({checks: 0}, [], [{text: NO_KEY}]);
+        } else if (node.domain === '' && msg.topic !== 'status') {
+          payload = buildPayload({checks: 0}, [], [{text: NO_DOMAIN}]);
         } else {
           const timeout = isObject(msg.payload) &&
             typeof msg.payload.apiTimeout === 'number' &&

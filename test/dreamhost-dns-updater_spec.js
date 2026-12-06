@@ -16,11 +16,11 @@ const DNS = '/v1/dns/example.com';
  * @param {string} subdomain - configured sub-domain
  * @return {object[]} flow
  */
-const makeFlow = (subdomain) => [
+const makeFlow = (subdomain, domain = 'example.com') => [
   {
     id: 'n1',
     type: 'Dreamhost DNS Updater',
-    domain: 'example.com',
+    domain,
     subdomain,
     wires: [['n2']],
   },
@@ -82,12 +82,12 @@ const task = (taskId, type, ip, status = 'scheduled') =>
  * @param {*} payload - msg.payload to inject
  * @param {function} [setup] - called with the n1 node before injecting
  * @param {string} [topic] - msg.topic
- * @param {object} [opts] - {subdomain, creds}
+ * @param {object} [opts] - {subdomain, domain, creds}
  * @return {Promise<object>}
  */
 async function run(payload, setup, topic, opts = {}) {
   await helper.load(dhNode, makeFlow(opts.subdomain === undefined ?
-    'home' : opts.subdomain), opts.creds || credentials);
+    'home' : opts.subdomain, opts.domain), opts.creds || credentials);
   const n1 = helper.getNode('n1');
   const n2 = helper.getNode('n2');
   if (setup) setup(n1);
@@ -334,6 +334,36 @@ describe('Dreamhost DNS Updater', function() {
     assert.strictEqual(p.errorMsg,
         'API key is not set: enter a DreamHost v1 API key with DNS ' +
         'permission');
+  });
+
+  it('errors on a blank domain without a request', async function() {
+    const p = await run(ips, null, undefined, {domain: '  '});
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.errorMsg,
+        'domain is not set: enter the DreamHost domain on this node');
+    assert.deepStrictEqual(p.tasks, []);
+  });
+
+  it('reports a 2xx reply without a task ID', async function() {
+    list([rec('AAAA', '2001:db8::2')]);
+    api().post(DNS).reply(202, {status: 'scheduled'});
+    put('AAAA', '2001:db8::2', V6, 't2');
+    const p = await run(ips);
+    assert.strictEqual(p.error, true);
+    assert.strictEqual(p.errorMsg,
+        'create A record: DreamHost returned no task ID');
+    assert.strictEqual(p.updatedIPv4, false);
+    assert.strictEqual(p.updatedIPv6, true);
+    assert.deepStrictEqual(p.tasks, [task('t2', 'AAAA', V6)]);
+  });
+
+  it('trims the API key it sends and redacts', async function() {
+    const logged = [];
+    api().get(DNS).query(true).replyWithError('boom ' + KEY);
+    const p = await run(ips, capture(logged), undefined,
+        {creds: {n1: {apiKey: '  ' + KEY + ' '}}});
+    assert.ok(p.errorMsg.startsWith('list records: '));
+    assert.ok(!JSON.stringify(p).includes(KEY));
   });
 
   it('redacts the API key from a network error on list', async function() {
