@@ -4,7 +4,7 @@
   "description": "Node for updating sub domains in Dreamhost DNS",
   "dependencies": {
     "dreamhost": "^1.0.5",
-    "is-ip": "^3.1.0",
+    "is-ip": "^5.0.1",
     "public-ip": "^8.0.0"
   },
   "devDependencies": {
