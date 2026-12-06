@@ -66,7 +66,7 @@ module.exports = function(RED) {
      * @return {Promise<boolean>} true if a change was submitted
      */
     async function syncFamily(client, records, type, ip, out) {
-      const plan = planChange(records, type, ip);
+      const plan = planChange(records, type, ip, node.recordName);
       if (plan.action === 'none') {
         return false;
       }

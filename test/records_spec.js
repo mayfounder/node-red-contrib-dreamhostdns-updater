@@ -50,43 +50,56 @@ describe('canonicalIp', function() {
 });
 
 describe('planChange', function() {
-  const a = (value, extra) => Object.assign({type: 'A', value}, extra);
+  const a = (value, extra) =>
+    Object.assign({name: 'home', type: 'A', value}, extra);
   it('returns none when the value matches', function() {
     assert.deepStrictEqual(
-        planChange([a('203.0.113.7')], 'A', '203.0.113.7'), {action: 'none'});
+        planChange([a('203.0.113.7')], 'A', '203.0.113.7', 'home'),
+        {action: 'none'});
   });
   it('matches IPv6 in another form', function() {
-    const recs = [{type: 'AAAA', value: '2001:DB8:0:0:0:0:0:1'}];
+    const recs = [{name: 'home', type: 'AAAA', value: '2001:DB8:0:0:0:0:0:1'}];
     assert.deepStrictEqual(
-        planChange(recs, 'AAAA', '2001:db8::1'), {action: 'none'});
+        planChange(recs, 'AAAA', '2001:db8::1', 'home'), {action: 'none'});
   });
   it('updates the first unprotected record on mismatch', function() {
     const first = a('198.51.100.1');
-    const res = planChange([first, a('198.51.100.2')], 'A', '203.0.113.7');
+    const res = planChange(
+        [first, a('198.51.100.2')], 'A', '203.0.113.7', 'home');
     assert.strictEqual(res.action, 'update');
     assert.strictEqual(res.current, first);
   });
   it('never treats an invalid IP as a match', function() {
-    const rec = {type: 'A', value: 'x'};
-    const res = planChange([rec], 'A', 'nope');
+    const rec = {name: 'home', type: 'A', value: 'x'};
+    const res = planChange([rec], 'A', 'nope', 'home');
     assert.strictEqual(res.action, 'update');
     assert.strictEqual(res.current, rec);
+  });
+  it('ignores records of another name', function() {
+    const recs = [a('198.51.100.1', {name: 'other'})];
+    assert.deepStrictEqual(
+        planChange(recs, 'A', '203.0.113.7', 'home'), {action: 'create'});
+  });
+  it('matches the name case-insensitively', function() {
+    const recs = [a('203.0.113.7', {name: 'HOME'})];
+    assert.deepStrictEqual(
+        planChange(recs, 'A', '203.0.113.7', 'home'), {action: 'none'});
   });
   it('reports protected records', function() {
     const recs = [a('1.1.1.1', {isProtected: true, managedBy: 'dreamhost'})];
     assert.deepStrictEqual(
-        planChange(recs, 'A', '203.0.113.7'),
+        planChange(recs, 'A', '203.0.113.7', 'home'),
         {action: 'protected', managedBy: 'dreamhost'});
   });
   it('creates when no record of the type exists', function() {
-    const recs = [{type: 'AAAA', value: '2001:db8::1'}];
+    const recs = [{name: 'home', type: 'AAAA', value: '2001:db8::1'}];
     assert.deepStrictEqual(
-        planChange(recs, 'A', '203.0.113.7'), {action: 'create'});
+        planChange(recs, 'A', '203.0.113.7', 'home'), {action: 'create'});
   });
   it('ignores a protected match when an unprotected record exists', function() {
     const free = a('198.51.100.1');
     const recs = [a('203.0.113.7', {isProtected: true}), free];
-    const res = planChange(recs, 'A', '203.0.113.7');
+    const res = planChange(recs, 'A', '203.0.113.7', 'home');
     assert.strictEqual(res.action, 'update');
     assert.strictEqual(res.current, free);
   });

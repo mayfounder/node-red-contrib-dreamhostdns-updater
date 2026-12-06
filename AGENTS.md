@@ -39,7 +39,7 @@ The anonymous `/app/node_modules` volume stops the container from reading or ove
 ## Architecture
 - `index.js`: the Node-RED node. Update run and status check handlers; keeps no state between messages (task state travels on the message). Always calls `send` once, then `done`.
 - `lib/dreamhost-api.js`: DreamHost v1 HTTP client (`createClient`, `DreamHostError`); redacts the key from error messages.
-- `lib/records.js`: record name, canonical IPs, `planChange`, task status helpers.
+- `lib/records.js`: record name, canonical IPs, `planChange(records, type, ip, name)`, task status helpers.
 - `lib/reply.js`: builds the reply payload (`errorMsg` format, `pending`, `error`) and the status badge.
 - `lib/redact.js`: masks the API key in any text. Never log or output anything that has not passed through it.
 
