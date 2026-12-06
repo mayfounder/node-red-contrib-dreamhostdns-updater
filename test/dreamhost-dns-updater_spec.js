@@ -204,7 +204,13 @@ describe('Dreamhost DNS Updater', function() {
   });
 
   it('saves the comment on new records', async function() {
-    list([rec('AAAA', V6_UP)]);
+    list([
+      rec('A', '198.51.100.1', {comment: FQDN + ' IPv4'}),
+      rec('AAAA', V6_UP),
+    ]);
+    mock('dns-remove_record', {
+      record: FQDN, type: 'A', value: '198.51.100.1',
+    }, {result: 'success', data: 'record_removed'});
     mock('dns-add_record', {
       record: FQDN, type: 'A', value: V4, comment: FQDN + ' IPv4',
     }, ok);
