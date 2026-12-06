@@ -50,20 +50,24 @@ The **Give up after (checks)** setting (whole number, default 10) caps the loop.
 The incoming `updateErrorMsg` is carried into `errorMsg`, so if one record was rejected and the other later succeeds, the final **done** message still has `error: true` naming the failure. All other incoming fields are kept; `checks` is incremented. `gaveUp` is `false` unless the node gave up.
 
 ### Example Flow
-The example flow is being updated for the new outputs and the task status node; the diagram and notes below describe the old flow. In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater.
+In Node-RED open the menu, then Import, Examples, node-red-contrib-dreamhostdns-updater. Select your DreamHost account on the account node (the file holds no key).
 
 ```
-inject --> updater --+--> switch(error?)   --> debug "error"
-  ^           ^      |
-  |           |      +--> switch(pending?) --> false: debug "result"
-  |           |                            \-> true: switch(checks < 10?)
-  |           |                                       |-- yes: delay 2 min --> change topic=status --+
-  |           |                                       \-- no: debug "gave up"                        |
-  |           +--------------------------------------------------------------------------------------+
-  +-- every 10 min
+[every 10 min]
+      |
+[DNS updater] --done-----------> [result]
+      |                  \-----> [error?] --> [send alert here]
+      |
+   pending
+      v
+[wait 2 min] <---------------+
+      |                      |
+[DNS task status] --pending--+
+      |
+     done --> [result] and [error?]
 ```
 
-Defaults: the inject node runs an update every 10 minutes (and once 5 seconds after deploy), the delay waits 2 minutes between status checks, and the flow gives up after 10 checks. Public IPs are resolved inside the node, so no separate IP discovery node is needed. If DreamHost tasks often take longer than the update interval, lower the give-up limit or raise the inject interval, so that a slow task is not resubmitted by the next update run.
+Defaults: an update runs every 10 minutes and 5 seconds after deploy, the delay waits 2 minutes between status checks, and the status node gives up after 10 checks (about 20 minutes). The alert branch only sees messages from the **done** outputs, so you get one alert per finished run, including a give-up. Usually the first check already ends the run. Replace the "send alert here" debug node with email, Pushover, Telegram or similar. Public IPs are resolved inside the node, so no separate IP discovery node is needed. If DreamHost tasks often take longer than the update interval, lower the give-up limit or raise the inject interval, so that a slow task is not resubmitted by the next update run.
 
 ## Upgrading from 1.x
 The node keeps its place in your flows. Select an existing DreamHost account or create one with a new v1 API key (the key that was stored on the node is no longer used). The old single wire now sits on the **done** output; wire **pending** as well (or import the example flow). `msg.topic = "status"` no longer checks tasks; use the DNS task status node.

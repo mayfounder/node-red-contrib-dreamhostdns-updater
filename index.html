@@ -90,6 +90,7 @@
 		<li><b>pending</b>: at least one change was accepted and its task is still <code>scheduled</code>. Wire it to a DNS task status node.</li>
 	</ol>
 	<p>Each message goes out on exactly one output.</p>
+	<p>A ready-made flow: Import, Examples, node-red-contrib-dreamhostdns-updater.</p>
 	<dl class="message-properties">
 		<dt>payload.error <span class="property-type">boolean</span></dt>
 		<dd>True if a request failed or a task ended badly. <code>errorMsg</code>, <code>errorCode</code> and <code>retryAfter</code> (seconds, on HTTP 429) describe it. The API key is never included.</dd>
