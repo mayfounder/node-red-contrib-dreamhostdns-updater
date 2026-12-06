@@ -1,6 +1,9 @@
 # DreamHost DNS Updater for Node Red
 A Node-RED node that keeps the A and AAAA records of a sub-domain in DreamHost DNS pointed at your current public IP addresses, using the DreamHost v1 API.
 
+## Requirements
+Node-RED 5.0 or later (tested on 5.0.10) running on Node.js 24.15.0 or later.
+
 ## Setup
 Create a DreamHost API key with the **`dns:read` and `dns:write` permissions** in the DreamHost panel. In Node-RED, add a **DreamHost account** config node once and enter the key there; every DreamHost node selects that account. Then set the domain and sub-domain on the updater node. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
 

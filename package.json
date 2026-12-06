@@ -22,7 +22,7 @@
     "examples/"
   ],
   "node-red": {
-    "version": ">=4.0.0",
+    "version": ">=5.0.0",
     "nodes": {
       "dreamhost-dns-updater": "index.js"
     }
