@@ -72,7 +72,7 @@
 		<dd>The IP addresses used.</dd>
 	</dl>
 	<h3>Details</h3>
-	<p>An update run lists the records of the sub-domain and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously, so the node replies at once with the task IDs. Send that reply back in with <code>msg.topic = "status"</code> to fetch the tasks that are still <code>scheduled</code>; it fails with <code>no tasks to check</code> if there are none. The node keeps no state, so the flow decides when to check and when to give up. Records protected by DreamHost are never changed.</p>
+	<p>An update run lists the records of the sub-domain and submits a create or update for each A/AAAA record that differs. DreamHost applies changes asynchronously, so the node replies at once with the task IDs. Send that reply back in with <code>msg.topic = "status"</code> to fetch the tasks that are still <code>scheduled</code>. Finished tasks are not fetched again. A status message without a <code>tasks</code> list (or with an empty one) fails with <code>no tasks to check</code>. The node keeps no state, so the flow decides when to check and when to give up. Records protected by DreamHost are never changed.</p>
 	<p>Needs a new DreamHost API key (DreamHost Panel &rarr; API) with DNS permission. Keys made for the old DreamHost API no longer work; after upgrading, enter the new key on this node. Leave Sub-Domain empty, or enter <code>@</code>, to update the domain itself.</p>
 	<p>For a ready-made flow with the status loop, use Import &rarr; Examples &rarr; node-red-contrib-dreamhostdns-updater.</p>
 </script>

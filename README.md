@@ -52,7 +52,7 @@ inject --> updater --+--> switch(error?)   --> debug "error"
 
 Defaults: the inject node runs an update every 10 minutes (and once 5 seconds after deploy), the delay waits 2 minutes between status checks, and the flow gives up after 10 checks. Public IPs are resolved inside the node, so no separate IP discovery node is needed.
 
-A status-check reply's `error` covers only that check; errors from the update run are in its own (first) reply. The example flow sends every reply with `error: true`, from an update run or a status check, to the "error" debug node. A status message with no `scheduled` tasks fails with `no tasks to check`.
+A status-check reply's `error` covers only that check; errors from the update run are in its own (first) reply. The example flow sends every reply with `error: true`, from an update run or a status check, to the "error" debug node. Tasks that have already finished are not fetched again. A status message without a `tasks` list (or with an empty one) fails with `no tasks to check`.
 
 ## Development
 Install dependencies and run the checks (Node.js 24.15 or newer):
