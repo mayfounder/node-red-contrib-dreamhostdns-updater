@@ -45,6 +45,7 @@ describe('canonicalIp', function() {
     assert.strictEqual(canonicalIp('2001:0DB8:0:0:0:0:0:1'), '2001:db8::1');
     assert.strictEqual(canonicalIp('203.0.113.7'), '203.0.113.7');
     assert.strictEqual(canonicalIp('nope'), null);
+    assert.strictEqual(canonicalIp('fe80::1%eth0'), null);
   });
 });
 
@@ -64,6 +65,12 @@ describe('planChange', function() {
     const res = planChange([first, a('198.51.100.2')], 'A', '203.0.113.7');
     assert.strictEqual(res.action, 'update');
     assert.strictEqual(res.current, first);
+  });
+  it('never treats an invalid IP as a match', function() {
+    const rec = {type: 'A', value: 'x'};
+    const res = planChange([rec], 'A', 'nope');
+    assert.strictEqual(res.action, 'update');
+    assert.strictEqual(res.current, rec);
   });
   it('reports protected records', function() {
     const recs = [a('1.1.1.1', {isProtected: true, managedBy: 'dreamhost'})];
