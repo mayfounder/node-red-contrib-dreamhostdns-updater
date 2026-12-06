@@ -2,7 +2,7 @@
 A Node-RED node that keeps the A and AAAA records of a sub-domain in DreamHost DNS pointed at your current public IP addresses, using the DreamHost v1 API.
 
 ## Setup
-Create a DreamHost API key with **DNS permission** in the DreamHost panel and enter it in the node together with the domain and sub-domain. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
+Create a DreamHost API key with the **`dns:read` and `dns:write` permissions** in the DreamHost panel and enter it in the node together with the domain and sub-domain. Leave the sub-domain empty (or `@`) to update the zone apex. Keys for the old DreamHost API do not work with the v1 API.
 
 ## Usage
 The node handles two kinds of input message.
@@ -50,7 +50,7 @@ inject --> updater --+--> switch(error?)   --> debug "error"
   +-- every 10 min
 ```
 
-Defaults: the inject node runs an update every 10 minutes (and once 5 seconds after deploy), the delay waits 2 minutes between status checks, and the flow gives up after 10 checks. Public IPs are resolved inside the node, so no separate IP discovery node is needed.
+Defaults: the inject node runs an update every 10 minutes (and once 5 seconds after deploy), the delay waits 2 minutes between status checks, and the flow gives up after 10 checks. Public IPs are resolved inside the node, so no separate IP discovery node is needed. If DreamHost tasks often take longer than the update interval, lower the give-up limit or raise the inject interval, so that a slow task is not resubmitted by the next update run.
 
 A status-check reply's `error` covers only that check; errors from the update run are in its own (first) reply. The example flow sends every reply with `error: true`, from an update run or a status check, to the "error" debug node. Tasks that have already finished are not fetched again. A status message without a `tasks` list (or with an empty one) fails with `no tasks to check`.
 

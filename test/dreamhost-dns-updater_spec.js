@@ -332,8 +332,8 @@ describe('Dreamhost DNS Updater', function() {
     const p = await run(ips, null, undefined, {creds: {n1: {}}});
     assert.strictEqual(p.error, true);
     assert.strictEqual(p.errorMsg,
-        'API key is not set: enter a DreamHost v1 API key with DNS ' +
-        'permission');
+        'API key is not set: enter a DreamHost v1 API key with ' +
+        'dns:read and dns:write permissions');
   });
 
   it('errors on a blank domain without a request', async function() {

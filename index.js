@@ -7,8 +7,8 @@ const {describeError, buildPayload, badge} = require('./lib/reply');
 
 const DEFAULT_API_TIMEOUT = 30000;
 const DEFAULT_IP_TIMEOUT = 10000;
-const NO_KEY = 'API key is not set: enter a DreamHost v1 API key with DNS ' +
-  'permission';
+const NO_KEY = 'API key is not set: enter a DreamHost v1 API key with ' +
+  'dns:read and dns:write permissions';
 const NO_DOMAIN = 'domain is not set: enter the DreamHost domain on this ' +
   'node';
 
