@@ -14,6 +14,16 @@ id = "GHSA-25mm-r35j-6hgm"
 effectiveUntil = 2027-03-06
 reason = "tar/glob/minimatch bundled inside npm (pinned by @node-red/registry); dev-only via node-red and cannot be overridden"
 
+[[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+effectiveUntil = 2027-03-06
+reason = "tar/glob/minimatch bundled inside npm (pinned by @node-red/registry); dev-only via node-red and cannot be overridden"
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
+effectiveUntil = 2027-03-06
+reason = "tar/glob/minimatch bundled inside npm (pinned by @node-red/registry); dev-only via node-red and cannot be overridden"
+
 # Bundled glob 13.0.6
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
